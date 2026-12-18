@@ -16,7 +16,10 @@
     },
     "android": {
       "package": "com.trnmquan.miserenim",
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-status-bar",
@@ -27,6 +30,11 @@
           "photosPermission": "Ứng dụng truy cập thư viện ảnh để chọn ảnh đại diện."
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "522dc207-8945-47d0-8def-f3ad1085d3f6"
+      }
+    }
   }
 }
