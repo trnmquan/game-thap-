@@ -1,0 +1,114 @@
+{
+  "users": [
+    {
+      "id": "1",
+      "username": "player1",
+      "password": "123456",
+      "displayName": "Nguyen Van A",
+      "avatar": "👨‍🚀",
+      "createdAt": "2026-01-10T08:30:00.000Z"
+    },
+    {
+      "id": "2",
+      "username": "player2",
+      "password": "123456",
+      "displayName": "Tran Thi B",
+      "avatar": "👩‍🚀",
+      "createdAt": "2026-01-12T09:15:00.000Z"
+    },
+    {
+      "id": "3",
+      "username": "nimaster",
+      "password": "nim2026",
+      "displayName": "NiMaster",
+      "avatar": "🧙",
+      "createdAt": "2026-02-01T20:00:00.000Z"
+    }
+  ],
+  "matches": [
+    {
+      "id": "1",
+      "player1Id": "1",
+      "player1Name": "Nguyen Van A",
+      "opponentName": "Bot (Khó)",
+      "mode": "bot",
+      "difficulty": "hard",
+      "boardInit": [3, 5, 7],
+      "rule": "misere",
+      "winner": "Nguyen Van A",
+      "totalMoves": 13,
+      "duration": 95000,
+      "createdAt": "2026-03-01T19:10:00.000Z"
+    },
+    {
+      "id": "2",
+      "player1Id": "1",
+      "player1Name": "Nguyen Van A",
+      "opponentName": "Bot (Trung bình)",
+      "mode": "bot",
+      "difficulty": "medium",
+      "boardInit": [1, 3, 5],
+      "rule": "normal",
+      "winner": "Bot (Trung bình)",
+      "totalMoves": 8,
+      "duration": 61000,
+      "createdAt": "2026-03-02T20:25:00.000Z"
+    },
+    {
+      "id": "3",
+      "player1Id": "2",
+      "player1Name": "Tran Thi B",
+      "opponentName": "Player 2",
+      "mode": "pvp",
+      "difficulty": null,
+      "boardInit": [4, 6, 8],
+      "rule": "misere",
+      "winner": "Tran Thi B",
+      "totalMoves": 17,
+      "duration": 132000,
+      "createdAt": "2026-03-05T21:05:00.000Z"
+    },
+    {
+      "id": "4",
+      "player1Id": "3",
+      "player1Name": "NiMaster",
+      "opponentName": "Bot (Dễ)",
+      "mode": "bot",
+      "difficulty": "easy",
+      "boardInit": [3, 5, 7],
+      "rule": "misere",
+      "winner": "NiMaster",
+      "totalMoves": 15,
+      "duration": 105000,
+      "createdAt": "2026-03-10T18:45:00.000Z"
+    },
+    {
+      "id": "5",
+      "player1Id": "3",
+      "player1Name": "NiMaster",
+      "opponentName": "Bot (Khó)",
+      "mode": "bot",
+      "difficulty": "hard",
+      "boardInit": [2, 4, 6],
+      "rule": "normal",
+      "winner": "Bot (Khó)",
+      "totalMoves": 11,
+      "duration": 78000,
+      "createdAt": "2026-03-11T19:30:00.000Z"
+    },
+    {
+      "id": "6",
+      "player1Id": "1",
+      "player1Name": "Nguyen Van A",
+      "opponentName": "Player 2",
+      "mode": "pvp",
+      "difficulty": null,
+      "boardInit": [3, 5, 7],
+      "rule": "normal",
+      "winner": "Player 2",
+      "totalMoves": 14,
+      "duration": 88000,
+      "createdAt": "2026-03-15T20:10:00.000Z"
+    }
+  ]
+}

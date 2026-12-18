@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+.expo/
+dist/
+web-build/
+
+# Local config / secrets
+.env
+.env.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

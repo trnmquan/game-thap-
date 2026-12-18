@@ -1,0 +1,40 @@
+// redux/ActionTypes.js — khai báo tất cả action type dùng trong app.
+
+// Auth
+export const LOGIN_REQUEST = 'LOGIN_REQUEST';
+export const LOGIN_SUCCESS = 'LOGIN_SUCCESS';
+export const LOGIN_FAILURE = 'LOGIN_FAILURE';
+export const REGISTER_REQUEST = 'REGISTER_REQUEST';
+export const REGISTER_SUCCESS = 'REGISTER_SUCCESS';
+export const REGISTER_FAILURE = 'REGISTER_FAILURE';
+export const LOGIN_GUEST = 'LOGIN_GUEST';
+export const LOGOUT = 'LOGOUT';
+export const RESTORE_SESSION = 'RESTORE_SESSION';
+export const UPDATE_PROFILE_REQUEST = 'UPDATE_PROFILE_REQUEST';
+export const UPDATE_PROFILE_SUCCESS = 'UPDATE_PROFILE_SUCCESS';
+export const UPDATE_PROFILE_FAILURE = 'UPDATE_PROFILE_FAILURE';
+
+// Matches
+export const FETCH_MATCHES_REQUEST = 'FETCH_MATCHES_REQUEST';
+export const FETCH_MATCHES_SUCCESS = 'FETCH_MATCHES_SUCCESS';
+export const FETCH_MATCHES_FAILURE = 'FETCH_MATCHES_FAILURE';
+export const ADD_MATCH = 'ADD_MATCH';
+export const DELETE_MATCH_REQUEST = 'DELETE_MATCH_REQUEST';
+export const DELETE_MATCH_SUCCESS = 'DELETE_MATCH_SUCCESS';
+export const DELETE_MATCH_FAILURE = 'DELETE_MATCH_FAILURE';
+
+// Game
+export const START_GAME = 'START_GAME';
+export const APPLY_MOVE = 'APPLY_MOVE';
+export const UNDO_MOVE = 'UNDO_MOVE';
+export const SET_TURN = 'SET_TURN';
+export const FINISH_GAME = 'FINISH_GAME';
+export const USE_HINT = 'USE_HINT';
+export const RESET_GAME = 'RESET_GAME';
+export const RESTORE_GAME = 'RESTORE_GAME';
+
+// Settings
+export const TOGGLE_DARK_MODE = 'TOGGLE_DARK_MODE';
+export const SET_DARK_MODE = 'SET_DARK_MODE';
+export const TOGGLE_TIMER = 'TOGGLE_TIMER';
+export const SET_REMEMBER_ME = 'SET_REMEMBER_ME';
