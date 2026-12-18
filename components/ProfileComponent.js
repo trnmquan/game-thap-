@@ -1,17 +1,20 @@
 /**
  * components/ProfileComponent.js — Class Component.
- * Sửa displayName/avatar PATCH /users/:id, Dark Mode, timer, đăng xuất.
+ * Sửa displayName/avatar (emoji hoặc ảnh chụp), Dark Mode, timer.
  */
 import React from 'react';
 import {
-  View, Text, ScrollView, Switch, StyleSheet, Alert, TouchableOpacity,
+  View, Text, ScrollView, Switch, StyleSheet, Alert, TouchableOpacity, Platform,
 } from 'react-native';
-import { Card, Input, Button, Avatar, Icon } from 'react-native-elements';
+import { Card, Input, Button } from 'react-native-elements';
 import { connect } from 'react-redux';
 import {
-  updateProfile, toggleDarkMode, toggleTimer, setRememberMe, logout,
+  updateProfile, toggleDarkMode, toggleTimer,
 } from '../redux/ActionCreators';
 import { AVATARS } from '../shared/avatars';
+import { getTheme } from '../shared/theme';
+import { pickAvatarFromCamera, pickAvatarFromLibrary } from '../shared/avatarPicker';
+import PlayerAvatar from './PlayerAvatar';
 
 class ProfileComponent extends React.Component {
   constructor(props) {
@@ -55,23 +58,25 @@ class ProfileComponent extends React.Component {
     );
   };
 
-  handleLogout = () => {
-    Alert.alert(
-      'Đăng xuất?',
-      'Bạn sẽ quay lại màn hình đăng nhập.',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        { text: 'Đăng xuất', style: 'destructive', onPress: () => this.props.logout() },
-      ]
-    );
+  handleCamera = async () => {
+    const uri = await pickAvatarFromCamera();
+    if (uri) this.setState({ avatar: uri });
   };
 
-  renderAvatarGrid = () => (
+  handleLibrary = async () => {
+    const uri = await pickAvatarFromLibrary();
+    if (uri) this.setState({ avatar: uri });
+  };
+
+  renderAvatarGrid = (t) => (
     <View style={styles.avatarGrid}>
       {AVATARS.map((a) => (
         <TouchableOpacity
           key={a}
-          style={[styles.avatarChip, this.state.avatar === a && styles.avatarChipActive]}
+          style={[
+            styles.avatarChip,
+            { backgroundColor: t.surfaceAlt, borderColor: this.state.avatar === a ? t.primary : 'transparent' },
+          ]}
           onPress={() => this.setState({ avatar: a })}
         >
           <Text style={styles.avatarEmoji}>{a}</Text>
@@ -81,111 +86,104 @@ class ProfileComponent extends React.Component {
   );
 
   render() {
-    const { currentUser, darkMode, timerEnabled, rememberMe, errMess } = this.props;
-    const { displayName, saving } = this.state;
+    const { currentUser, darkMode, timerEnabled, errMess } = this.props;
+    const { displayName, saving, avatar } = this.state;
     const isGuest = !currentUser || currentUser.isGuest;
+    const t = getTheme(darkMode);
 
     return (
       <ScrollView
-        style={[styles.container, { backgroundColor: darkMode ? '#0f172a' : '#f8fafc' }]}
+        style={[styles.container, { backgroundColor: t.background }]}
         contentContainerStyle={styles.content}
       >
         <View style={styles.header}>
-          <Avatar
+          <PlayerAvatar
+            avatar={avatar}
             size={84}
-            rounded
-            title={this.state.avatar}
-            titleStyle={{ fontSize: 42 }}
-            containerStyle={{ backgroundColor: '#312e81', borderWidth: 2, borderColor: '#818cf8' }}
+            fallback="🙂"
+            borderColor={t.primary}
+            backgroundColor={t.surfaceAlt}
           />
-          <Text style={[styles.title, { color: darkMode ? '#f8fafc' : '#0f172a' }]}>
+          <Text style={[styles.title, { color: t.text }]}>
             {currentUser ? currentUser.displayName : 'Khách'}
           </Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, { color: t.textMuted }]}>
             {isGuest ? 'Chế độ Khách — lưu cục bộ' : `@${currentUser.username}`}
           </Text>
         </View>
 
-        <Card containerStyle={[styles.card, { backgroundColor: darkMode ? '#1e293b' : '#ffffff' }]}>
-          <Card.Title style={styles.cardTitle}>Hồ sơ</Card.Title>
+        <Card containerStyle={[styles.card, { backgroundColor: t.surface }]}>
+          <Card.Title style={[styles.cardTitle, { color: t.primary }]}>Hồ sơ</Card.Title>
           <Input
             placeholder={isGuest ? 'Khách (cố định)' : 'Tên hiển thị'}
             value={isGuest ? 'Khách' : displayName}
             onChangeText={(v) => this.setState({ displayName: v })}
             editable={!isGuest}
             containerStyle={styles.inputWrap}
-            inputStyle={styles.inputText}
-            placeholderTextColor="#64748b"
+            inputStyle={{ color: t.text }}
+            placeholderTextColor={t.placeholder}
           />
-          <Text style={styles.sectionLabel}>Chọn avatar</Text>
-          {this.renderAvatarGrid()}
+
+          <View style={styles.photoButtons}>
+            <TouchableOpacity style={[styles.photoBtn, { backgroundColor: t.primary }]} onPress={this.handleCamera}>
+              <Text style={styles.photoBtnText}>📷 Chụp mặt</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.photoBtn, { backgroundColor: t.surfaceAlt }]} onPress={this.handleLibrary}>
+              <Text style={[styles.photoBtnText, { color: t.text }]}>🖼️ Chọn ảnh</Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={[styles.sectionLabel, { color: t.textMuted }]}>Hoặc chọn avatar emoji</Text>
+          {this.renderAvatarGrid(t)}
+          <Text style={[styles.photoNote, { color: t.placeholder }]}>
+            📌 Ảnh chụp được lưu cục bộ trên máy, phục vụ chơi trực tiếp.
+          </Text>
           {errMess ? <Text style={styles.error}>{errMess}</Text> : null}
           <Button
             title={saving ? 'Đang lưu...' : 'Lưu thay đổi'}
             onPress={this.handleSave}
             loading={saving}
             disabled={saving}
-            buttonStyle={styles.saveButton}
+            buttonStyle={[styles.saveButton, { backgroundColor: t.primaryStrong }]}
             titleStyle={styles.saveTitle}
           />
         </Card>
 
-        <Card containerStyle={[styles.card, { backgroundColor: darkMode ? '#1e293b' : '#ffffff' }]}>
-          <Card.Title style={styles.cardTitle}>Cài đặt</Card.Title>
+        <Card containerStyle={[styles.card, { backgroundColor: t.surface }]}>
+          <Card.Title style={[styles.cardTitle, { color: t.primary }]}>Cài đặt</Card.Title>
 
           <View style={styles.settingRow}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.settingLabel, { color: darkMode ? '#f8fafc' : '#0f172a' }]}>Dark Mode</Text>
-              <Text style={styles.settingHint}>Giao diện tối / sáng toàn app</Text>
+              <Text style={[styles.settingLabel, { color: t.text }]}>Dark Mode</Text>
+              <Text style={[styles.settingHint, { color: t.placeholder }]}>Giao diện tối / sáng toàn app</Text>
             </View>
             <Switch
               value={darkMode}
               onValueChange={() => this.props.toggleDarkMode()}
-              trackColor={{ false: '#cbd5e1', true: '#6366f1' }}
+              trackColor={{ false: t.switchTrackOff, true: '#6366f1' }}
               thumbColor="#f8fafc"
             />
           </View>
 
-          <View style={styles.separator} />
+          <View style={[styles.separator, { backgroundColor: t.border }]} />
 
           <View style={styles.settingRow}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.settingLabel, { color: darkMode ? '#f8fafc' : '#0f172a' }]}>Đồng hồ 15s/lượt</Text>
-              <Text style={styles.settingHint}>Hết giờ tự cắt ngẫu nhiên</Text>
+              <Text style={[styles.settingLabel, { color: t.text }]}>Đồng hồ 15s/lượt</Text>
+              <Text style={[styles.settingHint, { color: t.placeholder }]}>Hết giờ tự cắt ngẫu nhiên</Text>
             </View>
             <Switch
               value={timerEnabled}
               onValueChange={() => this.props.toggleTimer()}
-              trackColor={{ false: '#475569', true: '#6366f1' }}
-              thumbColor="#f8fafc"
-            />
-          </View>
-
-          <View style={styles.separator} />
-
-          <View style={styles.settingRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.settingLabel, { color: darkMode ? '#f8fafc' : '#0f172a' }]}>Ghi nhớ đăng nhập</Text>
-              <Text style={styles.settingHint}>Tắt để không lưu phiên khi mở lại app</Text>
-            </View>
-            <Switch
-              value={rememberMe}
-              onValueChange={(v) => this.props.setRememberMe(v)}
-              trackColor={{ false: '#475569', true: '#6366f1' }}
+              trackColor={{ false: t.switchTrackOff, true: '#6366f1' }}
               thumbColor="#f8fafc"
             />
           </View>
         </Card>
 
-        <Button
-          title="Đăng xuất"
-          onPress={this.handleLogout}
-          buttonStyle={styles.logoutButton}
-          titleStyle={styles.logoutTitle}
-          icon={{ type: 'font-awesome', name: 'sign-out', color: '#fca5a5', size: 14 }}
-        />
-
-        <Text style={styles.note}>Mock auth — không dùng JWT. Mật khẩu không bao giờ được lưu ở client.</Text>
+        <Text style={[styles.note, { color: t.placeholder }]}>
+          Chế độ khách — hồ sơ và lịch sử lưu cục bộ trên máy.
+        </Text>
       </ScrollView>
     );
   }
@@ -195,12 +193,11 @@ const mapStateToProps = (state) => ({
   currentUser: state.auth.currentUser,
   darkMode: state.settings.darkMode,
   timerEnabled: state.settings.timerEnabled,
-  rememberMe: state.auth.rememberMe,
   errMess: state.auth.errMess,
 });
 
 export default connect(mapStateToProps, {
-  updateProfile, toggleDarkMode, toggleTimer, setRememberMe, logout,
+  updateProfile, toggleDarkMode, toggleTimer,
 })(ProfileComponent);
 
 const styles = StyleSheet.create({
@@ -208,27 +205,29 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 36 },
   header: { alignItems: 'center', paddingVertical: 16 },
   title: { marginTop: 12, fontSize: 21, fontWeight: '800' },
-  subtitle: { color: '#94a3b8', fontSize: 12, marginTop: 4 },
+  subtitle: { fontSize: 12, marginTop: 4 },
   card: { borderRadius: 16, borderWidth: 0, padding: 14, marginHorizontal: 0, marginBottom: 14 },
-  cardTitle: { color: '#a5b4fc', fontSize: 15, fontWeight: '700', textAlign: 'left', paddingBottom: 6 },
+  cardTitle: { fontSize: 15, fontWeight: '700', textAlign: 'left', paddingBottom: 6 },
   inputWrap: { paddingHorizontal: 0, marginBottom: 6 },
-  inputText: { color: '#f8fafc' },
-  sectionLabel: { color: '#94a3b8', fontSize: 12, marginBottom: 6 },
+  photoButtons: { flexDirection: 'row', marginBottom: 8 },
+  photoBtn: {
+    flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginHorizontal: 3,
+  },
+  photoBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  sectionLabel: { fontSize: 12, marginBottom: 6 },
   avatarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   avatarChip: {
     width: 46, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#0f172a', margin: 4, borderWidth: 2, borderColor: 'transparent',
+    margin: 4, borderWidth: 2,
   },
-  avatarChipActive: { borderColor: '#818cf8', backgroundColor: '#312e81' },
   avatarEmoji: { fontSize: 24 },
+  photoNote: { fontSize: 10, marginTop: 8 },
   error: { color: '#f87171', fontSize: 12, marginVertical: 6 },
-  saveButton: { backgroundColor: '#4f46e5', borderRadius: 12, height: 44, marginTop: 10 },
+  saveButton: { borderRadius: 12, height: 44, marginTop: 10 },
   saveTitle: { fontWeight: '700' },
   settingRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
   settingLabel: { fontSize: 14, fontWeight: '600' },
-  settingHint: { color: '#64748b', fontSize: 11, marginTop: 2 },
-  separator: { height: 1, backgroundColor: '#334155', marginVertical: 4 },
-  logoutButton: { backgroundColor: '#7f1d1d', borderRadius: 12, height: 48 },
-  logoutTitle: { fontWeight: '700', color: '#fee2e2' },
-  note: { color: '#475569', fontSize: 11, textAlign: 'center', marginTop: 18 },
+  settingHint: { fontSize: 11, marginTop: 2 },
+  separator: { height: 1, marginVertical: 4 },
+  note: { fontSize: 11, textAlign: 'center', marginTop: 18 },
 });

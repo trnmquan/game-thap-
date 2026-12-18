@@ -11,12 +11,14 @@ import AuthReducer from './reducers/auth';
 import MatchesReducer from './reducers/matches';
 import GameReducer from './reducers/game';
 import SettingsReducer from './reducers/settings';
+import OpponentsReducer from './reducers/opponents';
 
 const reducers = {
   auth: AuthReducer,
   matches: MatchesReducer,
   game: GameReducer,
   settings: SettingsReducer,
+  opponents: OpponentsReducer,
 };
 
 // Tắt "Ghi nhớ đăng nhập" => KHÔNG persist currentUser (transform root-state).
@@ -41,7 +43,7 @@ const authSessionTransform = {
 const persistConfig = {
   key: 'root',
   storage: AsyncStorage,
-  whitelist: ['auth', 'matches', 'game', 'settings'],
+  whitelist: ['auth', 'matches', 'game', 'settings', 'opponents'],
   transforms: [authSessionTransform],
 };
 

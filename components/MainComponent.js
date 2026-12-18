@@ -1,42 +1,31 @@
 /**
  * components/MainComponent.js
- * Navigation root: AuthStack (Login -> Register) hoặc MainDrawer.
- * CustomDrawerContent với avatar, tên, stats nhanh và nút Đăng xuất.
+ * Navigation root: MainDrawer (không cần đăng nhập).
+ * CustomDrawerContent: SafeArea + avatar + stats + nút chuyển Sáng/Tối.
  */
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
-import { createStackNavigator } from '@react-navigation/stack';
-import { createDrawerNavigator, DrawerContentScrollView, DrawerItemList } from '@react-navigation/drawer';
-import { Avatar, Icon } from 'react-native-elements';
+import { View, Text, StyleSheet, TouchableOpacity, StatusBar } from 'react-native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
+import {
+  createDrawerNavigator, DrawerContentScrollView, DrawerItemList,
+} from '@react-navigation/drawer';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
-import { logout, fetchMatches } from '../redux/ActionCreators';
+import { fetchMatches, loginGuest, toggleDarkMode } from '../redux/ActionCreators';
+import { getTheme } from '../shared/theme';
 
-import LoginComponent from './LoginComponent';
-import RegisterComponent from './RegisterComponent';
 import HomeComponent from './HomeComponent';
 import GameComponent from './GameComponent';
 import HistoryComponent from './HistoryComponent';
-import LeaderboardComponent from './LeaderboardComponent';
 import ProfileComponent from './ProfileComponent';
+import PlayerAvatar from './PlayerAvatar';
 
-const Stack = createStackNavigator();
 const Drawer = createDrawerNavigator();
 
 class CustomDrawerContent extends React.Component {
-  handleLogout = () => {
-    Alert.alert(
-      'Đăng xuất?',
-      'Bạn sẽ quay lại màn hình đăng nhập.',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        { text: 'Đăng xuất', style: 'destructive', onPress: () => this.props.logout() },
-      ]
-    );
-  };
-
   render() {
-    const { user, matches, ...rest } = this.props;
+    const { user, matches, darkMode, toggleDarkMode, ...rest } = this.props;
+    const t = getTheme(darkMode);
     const me = user ? user.displayName : 'Khách';
     const mine = matches.filter((m) => m.player1Name === me || (user && user.isGuest && m.player1Id === 'guest'));
     const wins = mine.filter((m) => m.winner === me).length;
@@ -44,27 +33,29 @@ class CustomDrawerContent extends React.Component {
     const name = user ? user.displayName : 'Khách';
 
     return (
-      <View style={{ flex: 1, backgroundColor: '#0f172a' }}>
-        <DrawerContentScrollView {...rest} contentContainerStyle={styles.scroll}>
+      <View style={{ flex: 1, backgroundColor: t.drawerBg }}>
+        <DrawerContentScrollView {...rest} contentContainerStyle={{ paddingTop: 0 }}>
           <View style={styles.header}>
-            <Avatar
+            <PlayerAvatar
+              avatar={user && user.avatar ? user.avatar : '👤'}
               size={64}
-              rounded
-              title={user && user.avatar ? user.avatar : '👤'}
-              containerStyle={styles.avatar}
-              titleStyle={styles.avatarEmoji}
+              fallback="👤"
+              borderColor={t.primary}
+              backgroundColor={t.surfaceAlt}
             />
-            <Text style={styles.name}>{name}</Text>
-            <Text style={styles.role}>{user && user.isGuest ? 'Chế độ Khách' : 'Người chơi'}</Text>
+            <Text style={[styles.name, { color: t.text }]}>{name}</Text>
+            <Text style={[styles.role, { color: t.textMuted }]}>
+              {user && user.isGuest ? 'Chế độ Khách' : 'Người chơi'}
+            </Text>
 
             <View style={styles.statsRow}>
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>{mine.length}</Text>
-                <Text style={styles.statLabel}>Trận</Text>
+              <View style={[styles.statBox, { backgroundColor: t.surfaceAlt }]}>
+                <Text style={[styles.statValue, { color: t.primary }]}>{mine.length}</Text>
+                <Text style={[styles.statLabel, { color: t.textMuted }]}>Trận</Text>
               </View>
-              <View style={styles.statBox}>
-                <Text style={styles.statValue}>{winRate}%</Text>
-                <Text style={styles.statLabel}>Win rate</Text>
+              <View style={[styles.statBox, { backgroundColor: t.surfaceAlt }]}>
+                <Text style={[styles.statValue, { color: t.primary }]}>{winRate}%</Text>
+                <Text style={[styles.statLabel, { color: t.textMuted }]}>Win rate</Text>
               </View>
             </View>
           </View>
@@ -72,9 +63,14 @@ class CustomDrawerContent extends React.Component {
           <DrawerItemList {...rest} />
         </DrawerContentScrollView>
 
-        <TouchableOpacity style={styles.logoutButton} onPress={this.handleLogout}>
-          <Icon name="sign-out" type="font-awesome" size={16} color="#fca5a5" />
-          <Text style={styles.logoutText}>Đăng xuất</Text>
+        <TouchableOpacity
+          style={[styles.themeToggle, { borderTopColor: t.border }]}
+          onPress={toggleDarkMode}
+        >
+          <Text style={{ fontSize: 18 }}>{darkMode ? '☀️' : '🌙'}</Text>
+          <Text style={[styles.themeText, { color: t.text }]}>
+            {darkMode ? 'Chuyển sang Sáng' : 'Chuyển sang Tối'}
+          </Text>
         </TouchableOpacity>
       </View>
     );
@@ -84,16 +80,8 @@ class CustomDrawerContent extends React.Component {
 const ConnectedDrawerContent = connect((state) => ({
   user: state.auth.currentUser,
   matches: state.matches.matches,
-}), { logout })(CustomDrawerContent);
-
-function AuthStack() {
-  return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="Login" component={LoginComponent} />
-      <Stack.Screen name="Register" component={RegisterComponent} />
-    </Stack.Navigator>
-  );
-}
+  darkMode: state.settings.darkMode,
+}), { toggleDarkMode })(CustomDrawerContent);
 
 class MainDrawer extends React.Component {
   componentDidMount() {
@@ -102,62 +90,98 @@ class MainDrawer extends React.Component {
   }
 
   render() {
-    const dark = this.props.darkMode;
+    const { darkMode } = this.props;
+    const t = getTheme(darkMode);
+    const navTheme = darkMode
+      ? {
+        ...DarkTheme,
+        colors: { ...DarkTheme.colors, primary: t.primary, background: t.background, card: t.headerBg, text: t.headerTint, border: t.border },
+      }
+      : {
+        ...DefaultTheme,
+        colors: { ...DefaultTheme.colors, primary: t.primary, background: t.background, card: t.headerBg, text: t.headerTint, border: t.border },
+      };
+
     return (
-      <Drawer.Navigator
-        drawerContent={(props) => <ConnectedDrawerContent {...props} />}
-        screenOptions={{
-          headerStyle: { backgroundColor: dark ? '#0f172a' : '#ffffff' },
-          headerTintColor: dark ? '#f8fafc' : '#0f172a',
-          drawerStyle: { backgroundColor: dark ? '#0f172a' : '#ffffff', width: 280 },
-          drawerActiveTintColor: '#818cf8',
-          drawerInactiveTintColor: dark ? '#94a3b8' : '#64748b',
-        }}
-      >
-        <Drawer.Screen
-          name="HomeScreen"
-          component={HomeComponent}
-          options={{ title: 'Trang chủ / Tạo ván', drawerIcon: ({ color }) => <Icon name="home" type="font-awesome" size={16} color={color} /> }}
-        />
-        <Drawer.Screen
-          name="GameScreen"
-          component={GameComponent}
-          options={{ title: 'Bàn chơi', drawerIcon: ({ color }) => <Icon name="star" type="font-awesome" size={16} color={color} /> }}
-        />
-        <Drawer.Screen
-          name="HistoryScreen"
-          component={HistoryComponent}
-          options={{ title: 'Lịch sử trận', drawerIcon: ({ color }) => <Icon name="history" type="font-awesome" size={16} color={color} /> }}
-        />
-        <Drawer.Screen
-          name="LeaderboardScreen"
-          component={LeaderboardComponent}
-          options={{ title: 'Bảng xếp hạng', drawerIcon: ({ color }) => <Icon name="trophy" type="font-awesome" size={16} color={color} /> }}
-        />
-        <Drawer.Screen
-          name="ProfileScreen"
-          component={ProfileComponent}
-          options={{ title: 'Hồ sơ & Cài đặt', drawerIcon: ({ color }) => <Icon name="user" type="font-awesome" size={16} color={color} /> }}
-        />
-      </Drawer.Navigator>
+      <SafeAreaView style={{ flex: 1, backgroundColor: t.background }} edges={['top', 'left', 'right']}>
+        <StatusBar barStyle={t.statusBarStyle} backgroundColor={t.headerBg} />
+        <NavigationContainer theme={navTheme}>
+          <Drawer.Navigator
+            drawerContent={(props) => <ConnectedDrawerContent {...props} />}
+            screenOptions={{
+              headerStyle: { backgroundColor: t.headerBg },
+              headerTintColor: t.headerTint,
+              drawerStyle: { backgroundColor: t.drawerBg, width: 280 },
+              drawerActiveBackgroundColor: t.drawerActiveBg,
+              drawerActiveTintColor: t.drawerActiveTint,
+              drawerInactiveTintColor: t.drawerInactiveTint,
+              sceneContainerStyle: { backgroundColor: t.background },
+            }}
+          >
+            <Drawer.Screen
+              name="HomeScreen"
+              component={HomeComponent}
+              options={{ title: 'Trang chủ / Tạo ván', drawerIcon: () => <Text style={styles.drawerEmoji}>🏠</Text> }}
+            />
+            <Drawer.Screen
+              name="GameScreen"
+              component={GameComponent}
+              options={{ title: 'Bàn chơi', drawerIcon: () => <Text style={styles.drawerEmoji}>🎯</Text> }}
+            />
+            <Drawer.Screen
+              name="HistoryScreen"
+              component={HistoryComponent}
+              options={{ title: 'Lịch sử trận', drawerIcon: () => <Text style={styles.drawerEmoji}>📜</Text> }}
+            />
+            <Drawer.Screen
+              name="ProfileScreen"
+              component={ProfileComponent}
+              options={{ title: 'Hồ sơ & Cài đặt', drawerIcon: () => <Text style={styles.drawerEmoji}>👤</Text> }}
+            />
+          </Drawer.Navigator>
+        </NavigationContainer>
+      </SafeAreaView>
     );
   }
 }
 
-const ConnectedDrawer = connect((state) => ({ darkMode: state.settings.darkMode }), { fetchMatches })(MainDrawer);
+const ConnectedDrawer = connect(
+  (state) => ({ darkMode: state.settings.darkMode }),
+  { fetchMatches }
+)(MainDrawer);
 
 class RootNavigation extends React.Component {
+  componentDidMount() {
+    // Không còn đăng nhập: tự tạo phiên khách ngay khi mở app.
+    if (!this.props.currentUser) this.props.loginGuest();
+  }
+
   render() {
     const { currentUser } = this.props;
-    return (
-      <NavigationContainer>
-        {currentUser ? <ConnectedDrawer /> : <AuthStack />}
-      </NavigationContainer>
-    );
+    if (!currentUser) return null;
+    return <ConnectedDrawer />;
   }
 }
 
-const ConnectedRoot = connect((state) => ({ currentUser: state.auth.currentUser }))(RootNavigation);
+const ConnectedRoot = connect((state) => ({ currentUser: state.auth.currentUser }), { loginGuest })(RootNavigation);
+
+const styles = StyleSheet.create({
+  header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, alignItems: 'flex-start' },
+  name: { fontSize: 18, fontWeight: 'bold', marginTop: 12 },
+  role: { fontSize: 12, marginTop: 2 },
+  statsRow: { flexDirection: 'row', marginTop: 16 },
+  statBox: {
+    flex: 1, borderRadius: 10, paddingVertical: 10, alignItems: 'center', marginRight: 8,
+  },
+  statValue: { fontSize: 16, fontWeight: 'bold' },
+  statLabel: { fontSize: 11, marginTop: 2 },
+  drawerEmoji: { fontSize: 16 },
+  themeToggle: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 14, paddingHorizontal: 20, borderTopWidth: 1,
+  },
+  themeText: { fontSize: 13, fontWeight: '600', marginLeft: 10 },
+});
 
 export default class MainComponent extends React.Component {
   render() {

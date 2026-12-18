@@ -1,17 +1,25 @@
 /**
- * components/HistoryComponent.js — SwipeListView + RefreshControl + Picker lọc.
- * Không lồng FlatList trong ScrollView: dùng ListHeaderComponent của SwipeListView.
+ * components/HistoryComponent.js
+ * SwipeListView + chip lọc + Modal chi tiết trận (Move Log) + badge offline.
  */
 import React from 'react';
 import {
-  View, Text, StyleSheet, Alert, RefreshControl, TouchableOpacity,
+  View, Text, StyleSheet, Alert, RefreshControl, TouchableOpacity, Modal, ScrollView, Platform,
 } from 'react-native';
 import { SwipeListView } from 'react-native-swipe-list-view';
-import { Picker } from '@react-native-picker/picker';
-import { ListItem, Avatar, Icon } from 'react-native-elements';
 import { format, isValid, parseISO } from 'date-fns';
 import { connect } from 'react-redux';
-import { fetchMatches, deleteMatch } from '../redux/ActionCreators';
+import * as Animatable from 'react-native-animatable';
+import { fetchMatches, deleteMatch, startGame, resetGame } from '../redux/ActionCreators';
+import { getTheme } from '../shared/theme';
+import { isWinningPosition } from '../shared/nimAI';
+import PlayerAvatar from './PlayerAvatar';
+
+const FILTERS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'bot', label: 'Đấu Bot' },
+  { key: 'pvp', label: '2 Người' },
+];
 
 function formatDate(value) {
   try {
@@ -22,10 +30,42 @@ function formatDate(value) {
   }
 }
 
+function formatDuration(ms) {
+  if (!ms || ms < 0) return '0 giây';
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m > 0 ? `${m} phút ${s} giây` : `${s} giây`;
+}
+
+/** Đánh dấu nước đi làm mất thế thắng (so sánh thế trước/sau bằng XOR + Misère). */
+function annotateMoves(moves, rule) {
+  if (!Array.isArray(moves)) return [];
+  let board = null;
+  return moves.map((m, i) => {
+    const before = i === 0 ? null : (moves[i - 1].boardAfter || null);
+    // boardBefore của nước đầu không có trong moves -> lấy boardAfter rồi cộng lại số đĩa đã cắt.
+    let boardBefore = before;
+    if (!boardBefore && Array.isArray(m.boardAfter)) {
+      boardBefore = m.boardAfter.slice();
+      boardBefore[m.col - 1] += m.cutCount;
+    }
+    let blunder = false;
+    if (boardBefore && Array.isArray(m.boardAfter)) {
+      const wasWinning = isWinningPosition(boardBefore, rule);
+      const nowWinning = isWinningPosition(m.boardAfter, rule);
+      // Đang giữ thế thắng mà đi xong đưa đối thủ vào thế thắng -> nước sai chí mạng.
+      blunder = wasWinning && nowWinning;
+    }
+    board = m.boardAfter;
+    return { ...m, blunder };
+  });
+}
+
 class HistoryComponent extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { filter: 'all' };
+    this.state = { filter: 'all', detail: null };
   }
 
   componentDidMount() {
@@ -37,106 +77,258 @@ class HistoryComponent extends React.Component {
       'Xóa trận đấu?',
       `Trận "${name}" sẽ bị xóa vĩnh viễn${String(id).startsWith('local-') ? ' (dữ liệu cục bộ)' : ''}.`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Hủy', style: 'cancel' },
         {
-          text: 'OK',
+          text: 'Xóa',
           style: 'destructive',
           onPress: async () => {
             const result = await this.props.deleteMatch(id);
             if (!result.ok) Alert.alert('Lỗi', result.errMess);
+            else this.setState((s) => ({ detail: s.detail && s.detail.id === id ? null : s.detail }));
           },
         },
       ]
     );
   };
 
-  renderHiddenItem = (data, rowMap) => (
-    <View style={styles.rowBack}>
+  handleRematch = (match) => {
+    if (!match) return;
+    const boardInit = Array.isArray(match.boardInit) ? match.boardInit : [3, 5, 7];
+    this.props.resetGame();
+    this.props.startGame({
+      mode: match.mode || 'pvp',
+      difficulty: match.difficulty || null,
+      opponentName: match.opponentName || 'Player 2',
+      player1Name: match.player1Name || 'Người chơi 1',
+      player1Avatar: '👤',
+      player2Avatar: '🧑',
+      board: boardInit.slice(),
+      boardInit: boardInit.slice(),
+      boardKey: 'classic',
+      rule: match.rule || 'misere',
+      firstTurn: 'random', // đảo người đi trước
+      player2Name: match.opponentName || 'Player 2',
+    });
+    this.setState({ detail: null });
+    this.props.navigation.navigate('GameScreen');
+  };
+
+  /* ---------------- Render ---------------- */
+
+  renderHeader = (t) => (
+    <View style={styles.header}>
+      <Text style={[styles.title, { color: t.primary }]}>LỊCH SỬ TRẬN</Text>
+      <View style={styles.chipRow}>
+        {FILTERS.map((f) => {
+          const active = this.state.filter === f.key;
+          return (
+            <TouchableOpacity
+              key={f.key}
+              onPress={() => this.setState({ filter: f.key })}
+              style={[
+                styles.chip,
+                { backgroundColor: active ? t.primary : t.surfaceAlt, borderColor: active ? t.primary : t.border },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: active ? '#fff' : t.textMuted }]}>{f.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+
+  renderOfflineBanner = (t) => {
+    const { errMess } = this.props;
+    if (!errMess) return null;
+    return (
+      <View style={[styles.banner, { backgroundColor: t.surfaceAlt, borderColor: t.warning }]}>
+        <Text style={{ flex: 1, color: t.textMuted, fontSize: 11 }}>
+          Đang xem dữ liệu trên máy — không kết nối được server
+        </Text>
+        <TouchableOpacity
+          onPress={() => this.props.fetchMatches()}
+          style={[styles.retryBtn, { backgroundColor: t.primary }]}
+        >
+          <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }}>Thử lại</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  renderHiddenItem = (data, t) => (
+    <View style={[styles.rowBack, { backgroundColor: t.danger }]}>
       <View style={styles.backSpacer} />
-      <TouchableOpacity style={styles.deleteButton} onPress={() => this.handleDelete(data.item.id, data.item.opponentName)}>
-        <Icon name="trash" type="font-awesome" size={18} color="#fff" />
+      <TouchableOpacity
+        style={styles.deleteButton}
+        onPress={() => this.handleDelete(data.item.id, data.item.opponentName)}
+      >
+        <Text style={{ fontSize: 16 }}>🗑️</Text>
         <Text style={styles.deleteText}>Xóa</Text>
       </TouchableOpacity>
     </View>
   );
 
-  renderHeader = () => (
-    <View style={styles.header}>
-      <Text style={styles.title}>LỊCH SỬ TRẬN</Text>
-      <View style={styles.pickerBox}>
-        <Picker
-          selectedValue={this.state.filter}
-          onValueChange={(value) => this.setState({ filter: value })}
-          style={styles.picker}
-          dropdownIconColor="#a5b4fc"
-        >
-          <Picker.Item label="Tất cả" value="all" />
-          <Picker.Item label="Đấu Bot" value="bot" />
-          <Picker.Item label="2 Người" value="pvp" />
-        </Picker>
+  renderItem = ({ item }, t) => (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      style={[styles.listItem, { backgroundColor: t.surface, shadowColor: t.shadow }]}
+      onPress={() => this.setState({ detail: item })}
+    >
+      <PlayerAvatar
+        avatar={item.mode === 'bot' ? '🤖' : '🧑'}
+        size={38}
+        fallback="🧑"
+        backgroundColor={t.surfaceAlt}
+        borderColor={t.border}
+      />
+      <View style={{ flex: 1, marginLeft: 12 }}>
+        <Text style={[styles.itemTitle, { color: t.text }]}>
+          {item.winner ? `🏆 ${item.winner}` : 'Trận đấu'}
+        </Text>
+        <Text style={[styles.itemSub, { color: t.textMuted }]}>
+          {item.player1Name} vs {item.opponentName}
+        </Text>
+        <Text style={[styles.itemMeta, { color: t.placeholder }]}>
+          {formatDate(item.createdAt)} · {item.totalMoves} lượt · {item.rule === 'misere' ? 'Misère' : 'Normal'}
+        </Text>
+        <Text style={[styles.itemMeta, { color: t.placeholder }]}>
+          Cột {Array.isArray(item.boardInit) ? item.boardInit.join('-') : '?'} · {item.mode === 'bot' ? `Bot ${item.difficulty || ''}` : 'PvP'}
+        </Text>
       </View>
-    </View>
+      <Text style={{ color: t.placeholder, fontSize: 14 }}>›</Text>
+    </TouchableOpacity>
   );
 
-  renderItem = ({ item }) => (
-    <ListItem containerStyle={styles.listItem}>
-          <Avatar
-            rounded
-            icon={{ type: 'font-awesome', name: 'user', color: '#fff' }}
-            containerStyle={{ backgroundColor: item.mode === 'bot' ? '#6366f1' : '#0ea5e9' }}
-            size={38}
-          />
-      <ListItem.Content>
-        <ListItem.Title style={styles.itemTitle}>
-          {item.winner ? `🏆 ${item.winner}` : 'Trận đấu'}
-        </ListItem.Title>
-        <ListItem.Subtitle style={styles.itemSub}>
-          {item.player1Name} vs {item.opponentName}
-        </ListItem.Subtitle>
-        <ListItem.Subtitle style={styles.itemMeta}>
-          {formatDate(item.createdAt)} · {item.totalMoves} lượt · {item.rule === 'misere' ? 'Misère' : 'Normal'}
-        </ListItem.Subtitle>
-        <ListItem.Subtitle style={styles.itemMeta}>
-          Cột {Array.isArray(item.boardInit) ? item.boardInit.join('-') : '?'} · {item.mode === 'bot' ? `Bot ${item.difficulty || ''}` : 'PvP'}
-        </ListItem.Subtitle>
-      </ListItem.Content>
-      <Icon name="chevron-right" type="font-awesome" color="#64748b" size={14} />
-    </ListItem>
-  );
+  renderDetailModal = (t) => {
+    const { detail } = this.state;
+    if (!detail) return null;
+    const moves = annotateMoves(detail.moves, detail.rule);
+    return (
+      <Modal visible transparent animationType="slide" onRequestClose={() => this.setState({ detail: null })}>
+        <View style={[styles.modalOverlay, { backgroundColor: t.overlay }]}>
+          <View style={[styles.detailCard, { backgroundColor: t.surface }]}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 8 }}>
+              {/* Tóm tắt */}
+              <Text style={[styles.detailTitle, { color: t.text }]}>Chi tiết trận đấu</Text>
+              <View style={styles.summaryRow}>
+                <View style={styles.summarySide}>
+                  <PlayerAvatar avatar="👤" size={44} fallback="👤" backgroundColor={t.surfaceAlt} borderColor={t.border} />
+                  <Text style={[styles.summaryName, { color: t.text }]} numberOfLines={1}>{detail.player1Name}</Text>
+                </View>
+                <Text style={{ color: t.primary, fontWeight: '900', fontSize: 16 }}>VS</Text>
+                <View style={styles.summarySide}>
+                  <PlayerAvatar avatar={detail.mode === 'bot' ? '🤖' : '🧑'} size={44} fallback="🧑" backgroundColor={t.surfaceAlt} borderColor={t.border} />
+                  <Text style={[styles.summaryName, { color: t.text }]} numberOfLines={1}>{detail.opponentName}</Text>
+                </View>
+              </View>
+
+              <View style={styles.infoGrid}>
+                <Text style={[styles.infoLine, { color: t.textMuted }]}>🏆 Người thắng: <Text style={{ color: t.text }}>{detail.winner || '—'}</Text></Text>
+                <Text style={[styles.infoLine, { color: t.textMuted }]}>🔁 Tổng lượt: <Text style={{ color: t.text }}>{detail.totalMoves ?? '?'}</Text></Text>
+                <Text style={[styles.infoLine, { color: t.textMuted }]}>⏱ Thời lượng: <Text style={{ color: t.text }}>{formatDuration(detail.duration)}</Text></Text>
+                <Text style={[styles.infoLine, { color: t.textMuted }]}>📜 Luật: <Text style={{ color: t.text }}>{detail.rule === 'misere' ? 'Misère' : 'Normal'}</Text></Text>
+                <Text style={[styles.infoLine, { color: t.textMuted }]}>🧱 Bộ cột: <Text style={{ color: t.text }}>{Array.isArray(detail.boardInit) ? detail.boardInit.join('-') : '?'}</Text></Text>
+                <Text style={[styles.infoLine, { color: t.textMuted }]}>🎮 Chế độ: <Text style={{ color: t.text }}>{detail.mode === 'bot' ? `Bot ${detail.difficulty || ''}` : 'PvP'}</Text></Text>
+                <Text style={[styles.infoLine, { color: t.textMuted }]}>📅 {formatDate(detail.createdAt)}</Text>
+              </View>
+
+              {/* Move log */}
+              <Text style={[styles.detailSection, { color: t.primary }]}>Nhật ký nước đi</Text>
+              {moves.length === 0 ? (
+                <Text style={{ color: t.textMuted, fontSize: 12, fontStyle: 'italic' }}>
+                  Trận cũ chưa có dữ liệu nhật ký nước đi
+                </Text>
+              ) : moves.map((m, idx) => (
+                <View
+                  key={`${idx}-${m.turn}`}
+                  style={[
+                    styles.moveRow,
+                    { borderColor: m.blunder ? t.warning : t.border, backgroundColor: t.surfaceAlt },
+                  ]}
+                >
+                  <Text style={[styles.moveTurn, { color: t.primary }]}>#{m.turn}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.moveText, { color: t.text }]}>
+                      {m.player === 'player' ? detail.player1Name : detail.opponentName} cắt cột {m.col} · {m.cutCount} đĩa
+                    </Text>
+                    <Text style={[styles.moveBoard, { color: t.textMuted }]}>
+                      Còn lại: {Array.isArray(m.boardAfter) ? m.boardAfter.join(' – ') : '?'}
+                    </Text>
+                    {m.blunder ? (
+                      <Text style={{ color: t.warning, fontSize: 11, fontWeight: '700' }}>
+                        ⚠ Nước bước ngoặt — đánh mất thế thắng
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+
+            {/* Hành động */}
+            <View style={styles.detailActions}>
+              <TouchableOpacity
+                style={[styles.detailAction, { backgroundColor: t.primary }]}
+                onPress={() => this.handleRematch(detail)}
+              >
+                <Text style={styles.detailActionText}>🔁 Tái đấu</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.detailAction, { backgroundColor: t.danger }]}
+                onPress={() => this.handleDelete(detail.id, detail.opponentName)}
+              >
+                <Text style={styles.detailActionText}>🗑️ Xóa</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.detailAction, { backgroundColor: t.surfaceAlt }]}
+                onPress={() => this.setState({ detail: null })}
+              >
+                <Text style={[styles.detailActionText, { color: t.text }]}>Đóng</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
 
   render() {
-    const { matches, loading, errMess, darkMode } = this.props;
+    const { matches, loading, darkMode } = this.props;
     const { filter } = this.state;
+    const t = getTheme(darkMode);
     const data = filter === 'all' ? matches : matches.filter((m) => m.mode === filter);
 
     return (
-      <View style={[styles.container, { backgroundColor: darkMode ? '#0f172a' : '#f8fafc' }]}>
+      <View style={[styles.container, { backgroundColor: t.background }]}>
         <SwipeListView
           data={data}
           keyExtractor={(item) => String(item.id)}
-          renderItem={this.renderItem}
-          renderHiddenItem={this.renderHiddenItem}
+          renderItem={(row) => this.renderItem(row, t)}
+          renderHiddenItem={(row) => this.renderHiddenItem(row, t)}
           rightOpenValue={-84}
           disableRightSwipe
-          ListHeaderComponent={this.renderHeader()}
+          ListHeaderComponent={this.renderHeader(t)}
           refreshControl={
             <RefreshControl
               refreshing={loading}
               onRefresh={() => this.props.fetchMatches()}
-              tintColor="#818cf8"
-              colors={['#818cf8']}
+              tintColor={t.primary}
+              colors={[t.primary]}
             />
           }
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Icon name="history" type="font-awesome" size={38} color="#475569" />
-              <Text style={styles.emptyText}>Chưa có trận nào. Kéo xuống để tải lại.</Text>
+              <Text style={{ fontSize: 38 }}>📜</Text>
+              <Text style={[styles.emptyText, { color: t.textMuted }]}>Chưa có trận nào. Kéo xuống để tải lại.</Text>
             </View>
           }
-          contentContainerStyle={{ paddingBottom: 24 }}
+          contentContainerStyle={{ paddingBottom: 48 }}
         />
-        {errMess ? <Text style={styles.error}>{errMess}</Text> : null}
-        <Text style={styles.tip}> Vuốt sang trái một trận để xóa.</Text>
+        {this.renderOfflineBanner(t)}
+        <View style={[styles.tipBar, { backgroundColor: t.background }]}>
+          <Text style={[styles.tip, { color: t.placeholder }]}>Vuốt sang trái một trận để xóa · Chạm để xem chi tiết</Text>
+        </View>
+        {this.renderDetailModal(t)}
       </View>
     );
   }
@@ -149,30 +341,62 @@ const mapStateToProps = (state) => ({
   darkMode: state.settings.darkMode,
 });
 
-export default connect(mapStateToProps, { fetchMatches, deleteMatch })(HistoryComponent);
+export default connect(mapStateToProps, { fetchMatches, deleteMatch, startGame, resetGame })(HistoryComponent);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { padding: 16 },
-  title: { color: '#a5b4fc', fontSize: 20, fontWeight: '800', letterSpacing: 1 },
-  pickerBox: {
-    marginTop: 12, borderRadius: 12, backgroundColor: '#1e293b',
-    borderWidth: 1, borderColor: '#334155', overflow: 'hidden',
+  title: { fontSize: 20, fontWeight: '800', letterSpacing: 1 },
+  chipRow: { flexDirection: 'row', marginTop: 12 },
+  chip: {
+    paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, marginRight: 8,
   },
-  picker: { color: '#e2e8f0', height: 48 },
+  chipText: { fontSize: 12, fontWeight: '700' },
   listItem: {
-    backgroundColor: '#1e293b', borderRadius: 12, marginVertical: 5,
-    marginHorizontal: 12, borderWidth: 0,
+    flexDirection: 'row', alignItems: 'center',
+    borderRadius: 12, marginVertical: 5, marginHorizontal: 12, padding: 12,
+    shadowOpacity: 0.12, shadowRadius: 4, elevation: 2,
   },
-  itemTitle: { color: '#f8fafc', fontSize: 14, fontWeight: '700' },
-  itemSub: { color: '#cbd5e1', fontSize: 12, marginTop: 2 },
-  itemMeta: { color: '#64748b', fontSize: 11, marginTop: 2 },
-  rowBack: { alignItems: 'center', backgroundColor: '#7f1d1d', flex: 1, flexDirection: 'row', borderRadius: 12, marginVertical: 5, marginHorizontal: 12 },
+  itemTitle: { fontSize: 14, fontWeight: '700' },
+  itemSub: { fontSize: 12, marginTop: 2 },
+  itemMeta: { fontSize: 11, marginTop: 2 },
+  rowBack: {
+    alignItems: 'center', flex: 1, flexDirection: 'row',
+    borderRadius: 12, marginVertical: 5, marginHorizontal: 12,
+  },
   backSpacer: { flex: 1 },
   deleteButton: { width: 84, alignItems: 'center', justifyContent: 'center' },
   deleteText: { color: '#fff', fontSize: 11, marginTop: 2 },
   empty: { alignItems: 'center', padding: 40 },
-  emptyText: { color: '#64748b', fontSize: 13, marginTop: 12, textAlign: 'center' },
-  error: { color: '#f87171', fontSize: 12, textAlign: 'center', padding: 8 },
-  tip: { color: '#475569', fontSize: 11, textAlign: 'center', padding: 6 },
+  emptyText: { fontSize: 13, marginTop: 12, textAlign: 'center' },
+  banner: {
+    flexDirection: 'row', alignItems: 'center',
+    marginHorizontal: 12, padding: 10, borderRadius: 10, borderWidth: 1,
+  },
+  retryBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
+  tipBar: { paddingVertical: 10, paddingHorizontal: 16 },
+  tip: { fontSize: 11, textAlign: 'center' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  detailCard: {
+    maxHeight: '85%', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18,
+  },
+  detailTitle: { fontSize: 19, fontWeight: '800', marginBottom: 14 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginBottom: 14 },
+  summarySide: { alignItems: 'center', flex: 1 },
+  summaryName: { fontSize: 12, fontWeight: '700', marginTop: 6, textAlign: 'center' },
+  infoGrid: { marginBottom: 12 },
+  infoLine: { fontSize: 12, lineHeight: 22 },
+  detailSection: { fontSize: 14, fontWeight: '700', marginTop: 6, marginBottom: 8 },
+  moveRow: {
+    flexDirection: 'row', alignItems: 'flex-start',
+    borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 8,
+  },
+  moveTurn: { width: 40, fontSize: 12, fontWeight: '800' },
+  moveText: { fontSize: 12, fontWeight: '600' },
+  moveBoard: { fontSize: 11, marginTop: 2 },
+  detailActions: { flexDirection: 'row', marginTop: 10 },
+  detailAction: {
+    flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4,
+  },
+  detailActionText: { color: '#fff', fontWeight: '700', fontSize: 12 },
 });

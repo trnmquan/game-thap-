@@ -15,7 +15,7 @@
  */
 const API_MODE = 'lan'; // đổi thành 'render' khi dùng backend Render
 
-const LAN_URL = 'http://192.168.1.10:3000'; // <-- thay bằng IP LAN máy bạn
+const LAN_URL = 'http://192.168.1.115:3000'; // <-- thay bằng IP LAN máy bạn (cổng json-server)
 const RENDER_URL = 'https://misere-nim-api.onrender.com'; // <-- thay bằng URL Render của bạn
 
 export const baseUrl = API_MODE === 'render' ? RENDER_URL : LAN_URL;

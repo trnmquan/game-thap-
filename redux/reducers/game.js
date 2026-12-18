@@ -16,6 +16,7 @@ export const emptyGame = {
   config: null,
   piles: [],
   history: [], // mỗi phần tử: { pilesBefore, move, by, pilesAfter }
+  moves: [],   // nhật ký rút gọn: { turn, player, col, cutCount, boardAfter }
   turn: 'player',
   winner: null,
   totalMoves: 0,
@@ -43,10 +44,18 @@ export const GameReducer = (state = emptyGame, action = {}) => {
       const before = state.piles.slice();
       const after = applyMoveToPiles(before, move);
       if (after.every((n, i) => n === before[i])) return state;
+      const entry = {
+        turn: state.totalMoves + 1,
+        player: by,
+        col: move.pile + 1,
+        cutCount: move.count,
+        boardAfter: after.slice(),
+      };
       return {
         ...state,
         piles: after,
         history: [...state.history, { pilesBefore: before, move, by, pilesAfter: after }],
+        moves: [...(state.moves || []), entry],
         turn: state.turn === 'player' ? 'opponent' : 'player',
         totalMoves: state.totalMoves + 1,
         hintsUsed: state.hintsUsed,
@@ -57,10 +66,13 @@ export const GameReducer = (state = emptyGame, action = {}) => {
       if (!state.active || state.history.length === 0 || state.winner) return state;
       const history = state.history.slice();
       const last = history.pop();
+      const moves = (state.moves || []).slice();
+      moves.pop(); // đồng bộ nhật ký với history
       return {
         ...state,
         piles: last.pilesBefore.slice(),
         history,
+        moves,
         turn: last.by, // trả lượt cho người đã đi nước đó
         totalMoves: Math.max(0, state.totalMoves - 1),
       };
@@ -84,8 +96,10 @@ export const GameReducer = (state = emptyGame, action = {}) => {
     case RESET_GAME:
       return { ...emptyGame };
 
-    case RESTORE_GAME:
-      return { ...emptyGame, ...(action.payload || {}) };
+    case RESTORE_GAME: {
+      const payload = action.payload || {};
+      return { ...emptyGame, ...payload, moves: payload.moves || [] };
+    }
 
     default:
       return state;

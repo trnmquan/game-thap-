@@ -1,6 +1,7 @@
 /**
  * components/GameComponent.js — Class Component, bàn chơi Misère Nim.
  * 3D disks, preview, cascade, PanResponder, timer, undo, hint, Bot AI, modal kết quả.
+ * Hỗ trợ Light/Dark Mode, avatar đổi nhanh (chạm vào avatar), lưu move log.
  */
 import React from 'react';
 import {
@@ -8,21 +9,17 @@ import {
   TouchableOpacity, ScrollView, Alert,
 } from 'react-native';
 import * as Animatable from 'react-native-animatable';
-import { Avatar, Icon, Button } from 'react-native-elements';
+import { Button } from 'react-native-elements';
 import { connect } from 'react-redux';
 
 import {
   applyMove, undoMove, finishGame, useHint, startGame, resetGame,
-  addMatch,
+  addMatch, addRecentOpponent,
 } from '../redux/ActionCreators';
-import { BOT_AVATAR, GUEST_AVATAR } from '../shared/avatars';
 import { getBotMove, getHint, randomMove, totalDisks, resolveFirstTurn } from '../shared/nimAI';
-
-const COLUMN_COLORS = [
-  { main: '#f97316', dark: '#9a3412', light: '#fdba74' }, // cam
-  { main: '#14b8a6', dark: '#115e59', light: '#99f6e4' }, // xanh ngọc
-  { main: '#a855f7', dark: '#6b21a8', light: '#d8b4fe' }, // tím
-];
+import { getTheme } from '../shared/theme';
+import { pickAvatarFromCamera, pickAvatarFromLibrary } from '../shared/avatarPicker';
+import PlayerAvatar from './PlayerAvatar';
 
 const TURN_SECONDS = 15;
 const HINT_LIMIT = 2;
@@ -47,6 +44,8 @@ class GameComponent extends React.Component {
       showResult: false,
       seconds: TURN_SECONDS,
       statusText: '',
+      // avatar tạm khi đổi nhanh giữa ván (không ghi vào match record)
+      quickAvatars: {},
     };
     this.boardRef = React.createRef();
     this.diskValues = {};
@@ -95,6 +94,12 @@ class GameComponent extends React.Component {
       this.finishCurrentGame();
     }
 
+    if (game.winner && !this.resultSaved) {
+      this.resultSaved = true;
+      this.persistMatch();
+      this.setState({ showResult: true, selected: null });
+    }
+
     if (!game.active) return;
 
     const key = `${game.turn}-${game.totalMoves}-${game.config.firstTurn}`;
@@ -113,13 +118,6 @@ class GameComponent extends React.Component {
       this.maybeScheduleBot();
     }
     this.maybeScheduleBot();
-
-    if (game.winner && !this.resultSaved) {
-      this.resultSaved = true;
-      this.persistMatch();
-      // eslint-disable-next-line no-unused-vars
-      this.setState({ showResult: true, selected: null });
-    }
   }
 
   componentWillUnmount() {
@@ -243,11 +241,34 @@ class GameComponent extends React.Component {
 
   getAvatar = (side) => {
     const { game, currentUser } = this.props;
+    const quick = this.state.quickAvatars[side];
+    if (quick) return quick;
     if (side === 'player') {
+      if (game.config && game.config.player1Avatar) return game.config.player1Avatar;
       if (currentUser && currentUser.avatar) return currentUser.avatar;
-      return GUEST_AVATAR;
+      return '👤';
     }
-    return game.config && game.config.mode === 'bot' ? BOT_AVATAR : '🧑';
+    if (game.config && game.config.player2Avatar) return game.config.player2Avatar;
+    return game.config && game.config.mode === 'bot' ? '🤖' : '🧑';
+  };
+
+  /** Chạm avatar -> chụp / chọn ảnh / emoji cho nhanh giữa ván. */
+  handleAvatarTap = (side) => {
+    Alert.alert(
+      'Đổi avatar',
+      side === 'player' ? 'Ảnh của bạn' : 'Ảnh đối thủ',
+      [
+        { text: 'Chụp selfie', onPress: () => this.setAvatar(side, 'camera') },
+        { text: 'Chọn từ thư viện', onPress: () => this.setAvatar(side, 'library') },
+        { text: 'Hủy', style: 'cancel' },
+      ]
+    );
+  };
+
+  setAvatar = async (side, source) => {
+    const uri = source === 'camera' ? await pickAvatarFromCamera() : await pickAvatarFromLibrary();
+    if (!uri) return;
+    this.setState((s) => ({ quickAvatars: { ...s.quickAvatars, [side]: uri } }));
   };
 
   capturedBy = (side) => this.props.game.history
@@ -408,7 +429,9 @@ class GameComponent extends React.Component {
     this.props.useHint();
     this.setState({ hint: { pile: move.pile, index }, selected: null, statusText: 'Gợi ý: disk đang nhấp nháy' });
     if (this.hintTimeout) clearTimeout(this.hintTimeout);
-    this.hintTimeout = setTimeout(() => this.setState({ hint: null }), 2600);
+    this.hintTimeout = setTimeout(() => {
+      if (this.mounted) this.setState({ hint: null });
+    }, 2600);
   };
 
   /* ---------------- Kết thúc ván ---------------- */
@@ -435,6 +458,7 @@ class GameComponent extends React.Component {
     const { game } = this.props;
     if (!game.result) return;
     const winnerName = this.getDisplayName(game.result.winner);
+    // KHÔNG lưu chuỗi base64 avatar vào match record -> tránh phình db.json.
     this.props.addMatch({
       player1Id: 'auto',
       player1Name: this.getDisplayName('player'),
@@ -446,7 +470,14 @@ class GameComponent extends React.Component {
       winner: winnerName,
       totalMoves: game.result.totalMoves,
       duration: game.result.duration,
+      moves: game.moves || [], // nhật ký nước đi cho Modal chi tiết lịch sử
     });
+    if (game.config.mode === 'pvp') {
+      this.props.addRecentOpponent({
+        name: this.getDisplayName('opponent'),
+        avatar: null, // chỉ lưu tên, không lặp base64
+      });
+    }
   };
 
   handleReplay = () => {
@@ -474,7 +505,6 @@ class GameComponent extends React.Component {
 
   handleChangeSettings = () => {
     this.clearTurnTimer();
-    this.clearTurnTimer();
     this.cancelBot();
     if (this.hintTimeout) clearTimeout(this.hintTimeout);
     this.animatingRef = false;
@@ -489,56 +519,58 @@ class GameComponent extends React.Component {
 
   /* ---------------- Render ---------------- */
 
-  renderStatusCard = (side) => {
-    const { game, darkMode } = this.props;
+  renderStatusCard = (side, t) => {
+    const { game } = this.props;
     const active = game.active && game.turn === side && !game.winner;
     const label = this.getDisplayName(side);
     return (
       <View
         style={[
           styles.statusCard,
-          { backgroundColor: darkMode ? '#1e293b' : '#ffffff' },
-          active && styles.statusCardActive,
+          { backgroundColor: t.surface },
+          active && [styles.statusCardActive, { borderColor: t.primary, shadowColor: t.primary }],
         ]}
       >
-        <Avatar
-          size={38}
-          rounded
-          title={this.getAvatar(side)}
-          titleStyle={{ fontSize: 20 }}
-          containerStyle={{ backgroundColor: darkMode ? '#334155' : '#e2e8f0' }}
-        />
+        <TouchableOpacity onPress={() => this.handleAvatarTap(side)}>
+          <PlayerAvatar
+            avatar={this.getAvatar(side)}
+            size={38}
+            fallback={side === 'player' ? '👤' : '🧑'}
+            borderColor={active ? t.primary : t.border}
+            backgroundColor={t.surfaceAlt}
+          />
+        </TouchableOpacity>
         <View style={{ marginLeft: 8, flex: 1 }}>
-          <Text style={[styles.statusName, { color: darkMode ? '#f8fafc' : '#0f172a' }]} numberOfLines={1}>
+          <Text style={[styles.statusName, { color: t.text }]} numberOfLines={1}>
             {label}
           </Text>
-          <Text style={styles.statusScore}>Đã cắt {this.capturedBy(side)} đĩa</Text>
+          <Text style={[styles.statusScore, { color: t.textMuted }]}>Đã cắt {this.capturedBy(side)} đĩa</Text>
         </View>
-        {active && <View style={styles.turnDot} />}
+        {active && <View style={[styles.turnDot, { backgroundColor: t.primary }]} />}
       </View>
     );
   };
 
-  renderTimer = () => {
-    const { timerEnabled, darkMode } = this.props;
+  renderTimer = (t) => {
+    const { timerEnabled } = this.props;
     if (!timerEnabled) return null;
     const danger = this.state.seconds < 5;
     const ratio = Math.max(0, this.state.seconds / TURN_SECONDS);
     return (
       <View style={styles.timerWrap}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={[styles.timerText, danger && styles.timerDanger]}>
+          <Text style={[styles.timerText, { color: t.primary }, danger && styles.timerDanger]}>
             ⏱ {this.state.seconds}s
           </Text>
-          <Text style={styles.timerHint}>15 giây / lượt</Text>
+          <Text style={[styles.timerHint, { color: t.placeholder }]}>15 giây / lượt</Text>
         </View>
-        <View style={[styles.timerTrack, { backgroundColor: darkMode ? '#334155' : '#e2e8f0' }]}>
+        <View style={[styles.timerTrack, { backgroundColor: t.timerTrack }]}>
           <Animatable.View
             animation={danger ? 'pulse' : undefined}
             iterationCount="infinite"
             style={[
               styles.timerFill,
-              { width: `${ratio * 100}%`, backgroundColor: danger ? '#ef4444' : '#818cf8' },
+              { width: `${ratio * 100}%`, backgroundColor: danger ? t.danger : t.primary },
             ]}
           />
         </View>
@@ -554,10 +586,11 @@ class GameComponent extends React.Component {
     const isSelected = selected && selected.pile === pile && selected.index === index;
     const isHint = hint && hint.pile === pile && hint.index === index;
     const isEndgame = totalDisks(this.props.game.piles) <= 3;
-    const width = 118 + index * 7;
+    const width = Math.max(74, 134 - index * 6); // đĩa dưới cùng rộng nhất
 
     return (
       <Animatable.View
+        key={key}
         animation={isSelected ? 'pulse' : (isHint ? 'pulse' : undefined)}
         iterationCount="infinite"
         duration={700}
@@ -591,10 +624,10 @@ class GameComponent extends React.Component {
     );
   };
 
-  renderColumn = (pile) => {
-    const { game, darkMode } = this.props;
+  renderColumn = (pile, t) => {
+    const { game } = this.props;
     const height = game.piles[pile] || 0;
-    const color = COLUMN_COLORS[pile];
+    const color = t.diskColors[pile] || t.diskColors[0];
     const selectedHere = this.state.selected && this.state.selected.pile === pile;
     const cutCount = selectedHere ? height - this.state.selected.index : 0;
 
@@ -603,96 +636,125 @@ class GameComponent extends React.Component {
         <View
           style={[
             styles.column,
-            { backgroundColor: darkMode ? '#0b1220' : '#f1f5f9' },
+            { backgroundColor: t.boardBg, borderColor: t.border },
             selectedHere && { borderColor: '#ef4444', borderWidth: 2 },
           ]}
         >
-          <View style={styles.pole} />
+          <View style={[styles.pole, { backgroundColor: t.poleColor }]} />
           <View style={styles.disksArea}>
-            {Array.from({ length: height }).map((_, index) =>
-              this.renderDisk(pile, index, color))}
+            {Array.from({ length: height }).map((_, offset) => {
+              const index = height - 1 - offset; // đĩa trên cùng trước, đĩa đáy nằm cuối
+              return this.renderDisk(pile, index, color);
+            })}
           </View>
-          <View style={[styles.base, { backgroundColor: color.dark }]} />
+          <View style={[styles.base, { backgroundColor: t.baseColor }]} />
         </View>
-        <Text style={[styles.columnCount, { color: darkMode ? '#cbd5e1' : '#334155' }]}>
+        <Text style={[styles.columnCount, { color: t.textMuted }]}>
           {height} đĩa
         </Text>
         {selectedHere ? (
-          <Animatable.View animation="zoomIn" duration={300} style={styles.cutBadge}>
-            <Text style={styles.cutBadgeText}>Cắt {cutCount} đĩa</Text>
+          <Animatable.View animation="zoomIn" duration={300} style={[styles.cutBadge, { backgroundColor: t.previewCutBg }]}>
+            <Text style={[styles.cutBadgeText, { color: t.previewCutText }]}>Cắt {cutCount} đĩa</Text>
           </Animatable.View>
         ) : null}
       </View>
     );
   };
 
-  renderHelpModal = () => {
-    const { darkMode } = this.props;
+  renderHelpModal = (t) => {
     const misere = this.props.game.config && this.props.game.config.rule === 'misere';
     return (
       <Modal visible={this.state.showHelp} transparent animationType="fade" onRequestClose={() => this.setState({ showHelp: false })}>
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => this.setState({ showHelp: false })}>
-          <Animatable.View animation="zoomIn" duration={300} style={[styles.helpCard, { backgroundColor: darkMode ? '#1e293b' : '#fff' }]}>
-            <Text style={[styles.modalTitle, { color: darkMode ? '#f8fafc' : '#0f172a' }]}>Luật chơi</Text>
-            <Text style={styles.helpText}>
+        <TouchableOpacity style={[styles.modalOverlay, { backgroundColor: t.overlay }]} activeOpacity={1} onPress={() => this.setState({ showHelp: false })}>
+          <Animatable.View animation="zoomIn" duration={300} style={[styles.helpCard, { backgroundColor: t.surface }]}>
+            <Text style={[styles.modalTitle, { color: t.text }]}>Luật chơi</Text>
+            <Text style={[styles.helpText, { color: t.textMuted }]}>
               • Chọn 1 disk: disk đó và mọi disk phía trên nó trong cùng cột bị loại.{'\n'}
               • Chạm 1 lần để chọn (đỏ + "Cắt N đĩa"), chạm lại hoặc nhấn Xác nhận để cắt.{'\n'}
               • Vuốt ngang một disk hơn 60px để cắt ngay.{'\n'}
               • {misere ? 'Misère: người lấy đĩa CUỐI CÙNG sẽ THUA.' : 'Normal: người lấy đĩa CUỐI CÙNG sẽ THẮNG.'}{'\n'}
-              • Bot: Dễ = random, Trung bình = 50% tối ưu, Khó = luôn dùng Nim-sum XOR.{'\n'}
               • Gợi ý tối đa 2 lần/ván. Hoàn tác 1 bước (PvP) hoặc cả cặp với Bot.
             </Text>
-            <Button title="Đã hiểu" onPress={() => this.setState({ showHelp: false })} buttonStyle={styles.smallButton} titleStyle={styles.smallButtonTitle} />
+            <Button
+              title="Đã hiểu"
+              onPress={() => this.setState({ showHelp: false })}
+              buttonStyle={[styles.smallButton, { backgroundColor: t.primaryStrong }]}
+              titleStyle={styles.smallButtonTitle}
+            />
           </Animatable.View>
         </TouchableOpacity>
       </Modal>
     );
   };
 
-  renderResultModal = () => {
-    const { game, darkMode } = this.props;
+  renderResultModal = (t) => {
+    const { game } = this.props;
     if (!game.result) return null;
-    const winnerName = this.getDisplayName(game.result.winner);
-    const isPlayerWinner = game.result.winner === 'player';
+    const winnerSide = game.result.winner;
+    const winnerName = this.getDisplayName(winnerSide);
+    const loserSide = winnerSide === 'player' ? 'opponent' : 'player';
+    const loserName = this.getDisplayName(loserSide);
     return (
       <Modal visible={this.state.showResult} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <Animatable.View animation="bounceIn" duration={900} style={[styles.resultCard, { backgroundColor: darkMode ? '#1e293b' : '#fff' }]}>
-            <Icon
-              name={isPlayerWinner ? 'trophy' : 'sad-tear'}
-              type="font-awesome-5"
-              size={52}
-              color={isPlayerWinner ? '#fbbf24' : '#f87171'}
-            />
-            <Text style={[styles.resultTitle, { color: darkMode ? '#f8fafc' : '#0f172a' }]}>
-              {isPlayerWinner ? 'BẠN THẮNG!' : 'BẠN THUA!'}
-            </Text>
-            <Text style={styles.resultWinner}>Người thắng: {winnerName}</Text>
-            <View style={styles.resultStats}>
-              <View style={styles.resultStat}><Text style={styles.resultStatValue}>{game.result.totalMoves}</Text><Text style={styles.resultStatLabel}>Tổng lượt</Text></View>
-              <View style={styles.resultStat}><Text style={styles.resultStatValue}>{formatDuration(game.result.duration)}</Text><Text style={styles.resultStatLabel}>Thời gian</Text></View>
+        <View style={[styles.modalOverlay, { backgroundColor: t.overlay }]}>
+          <View style={[styles.resultCard, { backgroundColor: t.surface }]}>
+            <View style={styles.faceRow}>
+              <Animatable.View animation="bounceIn" duration={1200} style={styles.faceSide}>
+                <PlayerAvatar avatar={this.getAvatar(winnerSide)} size={76} fallback="🏆" borderColor={t.warning} backgroundColor={t.surfaceAlt} />
+                <Text style={[styles.faceCrown, { color: t.warning }]}>👑</Text>
+                <Text style={[styles.faceName, { color: t.text }]} numberOfLines={1}>{winnerName}</Text>
+              </Animatable.View>
+              <Animatable.View animation="shake" duration={900} style={[styles.faceSide, { opacity: 0.45 }]}>
+                <PlayerAvatar avatar={this.getAvatar(loserSide)} size={60} fallback="😢" borderColor={t.border} backgroundColor={t.surfaceAlt} />
+                <Text style={[styles.faceName, { color: t.textMuted }]} numberOfLines={1}>{loserName}</Text>
+              </Animatable.View>
             </View>
-            <Button title="Chơi lại ngay" onPress={this.handleReplay} buttonStyle={styles.smallButton} titleStyle={styles.smallButtonTitle} />
-            <Button title="Đổi thiết lập" type="outline" onPress={this.handleChangeSettings} buttonStyle={styles.outlineButton} titleStyle={styles.outlineTitle} containerStyle={{ marginTop: 10 }} />
-          </Animatable.View>
+
+            <Text style={[styles.resultTitle, { color: t.text }]}>
+              {winnerName} THẮNG!
+            </Text>
+            <Text style={[styles.resultWinner, { color: t.primary }]}>
+              {game.config.rule === 'misere' ? 'Misère · lấy đĩa cuối thua' : 'Normal · lấy đĩa cuối thắng'}
+            </Text>
+            <View style={styles.resultStats}>
+              <View style={styles.resultStat}>
+                <Text style={[styles.resultStatValue, { color: t.text }]}>{game.result.totalMoves}</Text>
+                <Text style={[styles.resultStatLabel, { color: t.textMuted }]}>Tổng lượt</Text>
+              </View>
+              <View style={styles.resultStat}>
+                <Text style={[styles.resultStatValue, { color: t.text }]}>{formatDuration(game.result.duration)}</Text>
+                <Text style={[styles.resultStatLabel, { color: t.textMuted }]}>Thời gian</Text>
+              </View>
+            </View>
+            <Button title="Chơi lại ngay" onPress={this.handleReplay} buttonStyle={[styles.smallButton, { backgroundColor: t.primaryStrong }]} titleStyle={styles.smallButtonTitle} />
+            <Button
+              title="Đổi thiết lập"
+              type="outline"
+              onPress={this.handleChangeSettings}
+              buttonStyle={[styles.outlineButton, { borderColor: t.primary }]}
+              titleStyle={[styles.outlineTitle, { color: t.primary }]}
+              containerStyle={{ marginTop: 10 }}
+            />
+          </View>
         </View>
       </Modal>
     );
   };
 
   render() {
-    const { game, darkMode, currentUser } = this.props;
+    const { game, darkMode } = this.props;
+    const t = getTheme(darkMode);
 
     if (!game.active && !game.winner) {
       return (
-        <View style={[styles.emptyContainer, { backgroundColor: darkMode ? '#0f172a' : '#f8fafc' }]}>
-          <Icon name="star" type="font-awesome" size={54} color="#64748b" />
-          <Text style={[styles.emptyTitle, { color: darkMode ? '#e2e8f0' : '#0f172a' }]}>Chưa có ván đấu</Text>
-          <Text style={styles.emptySub}>Vào Trang chủ để thiết lập và bắt đầu chơi.</Text>
+        <View style={[styles.emptyContainer, { backgroundColor: t.background }]}>
+          <Text style={{ fontSize: 50 }}>🎲</Text>
+          <Text style={[styles.emptyTitle, { color: t.text }]}>Chưa có ván đấu</Text>
+          <Text style={[styles.emptySub, { color: t.textMuted }]}>Vào Trang chủ để thiết lập và bắt đầu chơi.</Text>
           <Button
             title="Đi tới Trang chủ"
             onPress={() => this.props.navigation.navigate('HomeScreen')}
-            buttonStyle={styles.smallButton}
+            buttonStyle={[styles.smallButton, { backgroundColor: t.primaryStrong }]}
             titleStyle={styles.smallButtonTitle}
           />
         </View>
@@ -704,58 +766,62 @@ class GameComponent extends React.Component {
 
     return (
       <ScrollView
-        style={[styles.container, { backgroundColor: darkMode ? '#0f172a' : '#f8fafc' }]}
+        style={[styles.container, { backgroundColor: t.background }]}
         contentContainerStyle={styles.content}
       >
         <View style={styles.topRow}>
-          {this.renderStatusCard('player')}
-          <TouchableOpacity style={styles.helpButton} onPress={() => this.setState({ showHelp: true })}>
-            <Icon name="question" type="font-awesome" size={18} color="#a5b4fc" />
+          {this.renderStatusCard('player', t)}
+          <TouchableOpacity
+            style={[styles.helpButton, { backgroundColor: t.surfaceAlt }]}
+            onPress={() => this.setState({ showHelp: true })}
+          >
+            <Text style={{ color: t.primary, fontSize: 16, fontWeight: '800' }}>?</Text>
           </TouchableOpacity>
-          {this.renderStatusCard('opponent')}
+          {this.renderStatusCard('opponent', t)}
         </View>
 
         <View style={styles.metaRow}>
-          <Text style={styles.metaText}>{ruleText}</Text>
-          <Text style={styles.metaText}>{game.config.boardInit.join(' – ')}</Text>
+          <Text style={[styles.metaText, { color: t.textMuted }]}>{ruleText}</Text>
+          <Text style={[styles.metaText, { color: t.textMuted }]}>{game.config.boardInit.join(' – ')}</Text>
         </View>
 
         {endgame ? (
           <Animatable.View animation="shake" iterationCount="infinite" duration={900}>
-            <Text style={styles.endgameText}>⚠ Cao trào — còn ≤ 3 đĩa!</Text>
+            <Text style={[styles.endgameText, { color: t.danger }]}>⚠ Cao trào — còn ≤ 3 đĩa!</Text>
           </Animatable.View>
         ) : null}
 
-        <Animatable.View ref={this.boardRef} style={styles.boardShell}>
-          <View style={styles.boardSurface}>
-            {game.piles.map((_, pile) => this.renderColumn(pile))}
+        <Animatable.View ref={this.boardRef} style={[styles.boardShell, { backgroundColor: t.boardShell, shadowColor: t.shadow }]}>
+          <View style={[styles.boardSurface, { backgroundColor: t.boardBg }]}>
+            {game.piles.map((_, pile) => this.renderColumn(pile, t))}
           </View>
         </Animatable.View>
 
-        {this.renderTimer()}
+        {this.renderTimer(t)}
 
-        <Text style={[styles.statusLine, { color: darkMode ? '#a5b4fc' : '#4f46e5' }]}>
+        <Text style={[styles.statusLine, { color: t.primary }]}>
           {this.state.botThinking
             ? 'Bot đang suy nghĩ...'
-            : (this.state.statusText || (game.turn === 'player' ? 'Lượt của bạn' : `Lượt của ${this.getDisplayName('opponent')}`))}
+            : (this.state.statusText || (game.turn === 'player'
+              ? `Lượt của ${this.getDisplayName('player')}`
+              : `Lượt của ${this.getDisplayName('opponent')}`))}
         </Text>
 
         <View style={styles.actionRow}>
           <Button
-            title="Xác nhận cắt"
+            title="✂️ Xác nhận cắt"
             onPress={this.confirmSelection}
             disabled={!this.state.selected || !this.canAct()}
-            buttonStyle={styles.actionPrimary}
+            buttonStyle={[styles.actionPrimary, { backgroundColor: t.primaryStrong }]}
             titleStyle={styles.actionTitle}
-            icon={{ type: 'font-awesome', name: 'scissors', color: '#fff', size: 13 }}
           />
           <Button
             title="Hủy chọn"
             type="outline"
             onPress={this.handleCancelSelection}
             disabled={!this.state.selected}
-            buttonStyle={styles.actionOutline}
-            titleStyle={styles.actionOutlineTitle}
+            buttonStyle={[styles.actionOutline, { borderColor: t.primary }]}
+            titleStyle={[styles.actionOutlineTitle, { color: t.primary }]}
             containerStyle={{ marginHorizontal: 4 }}
           />
         </View>
@@ -766,8 +832,8 @@ class GameComponent extends React.Component {
             type="outline"
             onPress={this.handleHint}
             disabled={!this.canAct() || game.hintsUsed >= HINT_LIMIT}
-            buttonStyle={styles.actionOutline}
-            titleStyle={styles.actionOutlineTitle}
+            buttonStyle={[styles.actionOutline, { borderColor: t.primary }]}
+            titleStyle={[styles.actionOutlineTitle, { color: t.primary }]}
             containerStyle={{ marginRight: 4 }}
           />
           <Button
@@ -775,19 +841,18 @@ class GameComponent extends React.Component {
             type="outline"
             onPress={this.handleUndo}
             disabled={!game.active || !!game.winner || game.history.length === 0 || this.state.isAnimating}
-            buttonStyle={styles.actionOutline}
-            titleStyle={styles.actionOutlineTitle}
+            buttonStyle={[styles.actionOutline, { borderColor: t.primary }]}
+            titleStyle={[styles.actionOutlineTitle, { color: t.primary }]}
             containerStyle={{ marginLeft: 4 }}
           />
         </View>
 
-        <Text style={styles.note}>
-          {currentUser && currentUser.isGuest ? 'Khách: trận được lưu cục bộ.' : 'Trận đấu được lưu vào lịch sử.'}
-          {' '}Vuốt disk sang trái/phải để cắt ngay.
+        <Text style={[styles.note, { color: t.placeholder }]}>
+          Chạm avatar để đổi ảnh. Vuốt disk sang trái/phải để cắt ngay.
         </Text>
 
-        {this.renderHelpModal()}
-        {this.renderResultModal()}
+        {this.renderHelpModal(t)}
+        {this.renderResultModal(t)}
       </ScrollView>
     );
   }
@@ -801,7 +866,7 @@ const mapStateToProps = (state) => ({
 });
 
 export default connect(mapStateToProps, {
-  applyMove, undoMove, finishGame, useHint, startGame, resetGame, addMatch,
+  applyMove, undoMove, finishGame, useHint, startGame, resetGame, addMatch, addRecentOpponent,
 })(GameComponent);
 
 const styles = StyleSheet.create({
@@ -809,40 +874,35 @@ const styles = StyleSheet.create({
   content: { padding: 14, paddingBottom: 32 },
   emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   emptyTitle: { marginTop: 14, fontSize: 20, fontWeight: '700' },
-  emptySub: { color: '#94a3b8', fontSize: 13, marginVertical: 12, textAlign: 'center' },
+  emptySub: { fontSize: 13, marginVertical: 12, textAlign: 'center' },
   topRow: { flexDirection: 'row', alignItems: 'center' },
   statusCard: {
     flex: 1, flexDirection: 'row', alignItems: 'center', padding: 8,
     borderRadius: 14, borderWidth: 2, borderColor: 'transparent',
   },
   statusCardActive: {
-    borderColor: '#818cf8',
-    shadowColor: '#818cf8', shadowOpacity: 0.7, shadowRadius: 10, elevation: 8,
+    shadowOpacity: 0.7, shadowRadius: 10, elevation: 8,
   },
   statusName: { fontSize: 13, fontWeight: '700' },
-  statusScore: { color: '#94a3b8', fontSize: 11, marginTop: 2 },
-  turnDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#818cf8', marginLeft: 4 },
-  helpButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: '#312e81', marginHorizontal: 4 },
+  statusScore: { fontSize: 11, marginTop: 2 },
+  turnDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 4 },
+  helpButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', marginHorizontal: 4 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginVertical: 10 },
-  metaText: { color: '#64748b', fontSize: 12 },
-  endgameText: { color: '#f87171', fontWeight: '800', textAlign: 'center', marginBottom: 6 },
+  metaText: { fontSize: 12 },
+  endgameText: { fontWeight: '800', textAlign: 'center', marginBottom: 6 },
   boardShell: {
-    borderRadius: 22, padding: 10,
-    backgroundColor: '#111827',
-    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 14, elevation: 10,
+    borderRadius: 22, padding: 10, shadowOpacity: 0.3, shadowRadius: 14, elevation: 10,
   },
   boardSurface: {
     flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end',
     borderRadius: 16, paddingVertical: 14, paddingHorizontal: 8,
-    backgroundColor: '#0b1220',
   },
   columnWrap: { alignItems: 'center', flex: 1 },
   column: {
     width: '96%', height: 250, borderRadius: 14, alignItems: 'center',
-    justifyContent: 'flex-end', paddingBottom: 14,
-    borderWidth: 1, borderColor: '#1e293b',
+    justifyContent: 'flex-end', paddingBottom: 14, borderWidth: 1,
   },
-  pole: { position: 'absolute', bottom: 14, width: 12, height: 216, backgroundColor: '#78350f', borderRadius: 6, zIndex: 0 },
+  pole: { position: 'absolute', bottom: 14, width: 12, height: 216, borderRadius: 6, zIndex: 0 },
   disksArea: { alignItems: 'center', zIndex: 1 },
   base: { width: 168, height: 16, borderRadius: 8, zIndex: 2, marginTop: 4 },
   disk: {
@@ -853,34 +913,38 @@ const styles = StyleSheet.create({
   diskEndgame: { shadowColor: '#ef4444', shadowOpacity: 0.8, shadowRadius: 8 },
   diskText: { color: '#fff', fontWeight: '800', fontSize: 10, letterSpacing: 0.5, textShadowColor: '#000', textShadowRadius: 2 },
   columnCount: { fontSize: 12, marginTop: 6 },
-  cutBadge: { marginTop: 4, backgroundColor: '#7f1d1d', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
-  cutBadgeText: { color: '#fecaca', fontSize: 11, fontWeight: '700' },
+  cutBadge: { marginTop: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
+  cutBadgeText: { fontSize: 11, fontWeight: '700' },
   timerWrap: { marginTop: 12 },
-  timerText: { color: '#a5b4fc', fontWeight: '700', fontSize: 13 },
+  timerText: { fontWeight: '700', fontSize: 13 },
   timerDanger: { color: '#ef4444' },
-  timerHint: { color: '#64748b', fontSize: 11 },
+  timerHint: { fontSize: 11 },
   timerTrack: { height: 8, borderRadius: 4, marginTop: 5, overflow: 'hidden' },
   timerFill: { height: 8, borderRadius: 4 },
   statusLine: { textAlign: 'center', marginVertical: 10, fontSize: 14, fontWeight: '700' },
   actionRow: { flexDirection: 'row', marginVertical: 5 },
-  actionPrimary: { backgroundColor: '#4f46e5', borderRadius: 12, height: 42, flex: 1 },
+  actionPrimary: { borderRadius: 12, height: 42, flex: 1 },
   actionTitle: { fontWeight: '700', fontSize: 13 },
-  actionOutline: { borderColor: '#6366f1', borderRadius: 12, height: 42, flex: 1 },
-  actionOutlineTitle: { color: '#a5b4fc', fontWeight: '700', fontSize: 12 },
-  note: { marginTop: 12, color: '#64748b', fontSize: 11, textAlign: 'center' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(2,6,23,0.8)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  actionOutline: { borderRadius: 12, height: 42, flex: 1 },
+  actionOutlineTitle: { fontWeight: '700', fontSize: 12 },
+  note: { marginTop: 12, fontSize: 11, textAlign: 'center' },
+  modalOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   helpCard: { width: '100%', borderRadius: 20, padding: 22 },
   resultCard: { width: '100%', borderRadius: 22, padding: 24, alignItems: 'center' },
   modalTitle: { fontSize: 20, fontWeight: '800', marginBottom: 12 },
-  helpText: { color: '#cbd5e1', fontSize: 13, lineHeight: 22, marginBottom: 18 },
-  resultTitle: { marginTop: 10, fontSize: 26, fontWeight: '900' },
-  resultWinner: { color: '#a5b4fc', fontSize: 14, marginTop: 4 },
+  helpText: { fontSize: 13, lineHeight: 22, marginBottom: 18 },
+  faceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', width: '100%', marginBottom: 8 },
+  faceSide: { alignItems: 'center', flex: 1 },
+  faceCrown: { fontSize: 20, marginTop: -6 },
+  faceName: { fontSize: 12, fontWeight: '700', marginTop: 6, textAlign: 'center' },
+  resultTitle: { marginTop: 10, fontSize: 24, fontWeight: '900', textAlign: 'center' },
+  resultWinner: { fontSize: 14, marginTop: 4 },
   resultStats: { flexDirection: 'row', marginVertical: 18 },
   resultStat: { alignItems: 'center', paddingHorizontal: 18 },
-  resultStatValue: { color: '#f8fafc', fontSize: 17, fontWeight: '800' },
-  resultStatLabel: { color: '#64748b', fontSize: 11, marginTop: 2 },
-  smallButton: { backgroundColor: '#4f46e5', borderRadius: 12, height: 44, width: '100%' },
+  resultStatValue: { fontSize: 17, fontWeight: '800' },
+  resultStatLabel: { fontSize: 11, marginTop: 2 },
+  smallButton: { borderRadius: 12, height: 44, width: '100%' },
   smallButtonTitle: { fontWeight: '700' },
-  outlineButton: { borderColor: '#6366f1', borderRadius: 12, height: 44, width: '100%' },
-  outlineTitle: { color: '#a5b4fc', fontWeight: '700' },
+  outlineButton: { borderRadius: 12, height: 44, width: '100%', borderWidth: 1.5 },
+  outlineTitle: { fontWeight: '700' },
 });

@@ -38,3 +38,7 @@ export const TOGGLE_DARK_MODE = 'TOGGLE_DARK_MODE';
 export const SET_DARK_MODE = 'SET_DARK_MODE';
 export const TOGGLE_TIMER = 'TOGGLE_TIMER';
 export const SET_REMEMBER_ME = 'SET_REMEMBER_ME';
+
+// Opponents (Recent)
+export const SET_PLAYER2_AVATAR = 'SET_PLAYER2_AVATAR';
+export const ADD_RECENT_OPPONENT = 'ADD_RECENT_OPPONENT';

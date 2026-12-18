@@ -38,6 +38,8 @@ import {
   SET_DARK_MODE,
   TOGGLE_TIMER,
   SET_REMEMBER_ME,
+  SET_PLAYER2_AVATAR,
+  ADD_RECENT_OPPONENT,
 } from './ActionTypes';
 
 /* ------------------------------------------------------------------ */
@@ -267,3 +269,10 @@ export const restoreGame = (game) => ({ type: RESTORE_GAME, payload: game });
 export const toggleDarkMode = () => ({ type: TOGGLE_DARK_MODE });
 export const setDarkMode = (value) => ({ type: SET_DARK_MODE, payload: value });
 export const toggleTimer = () => ({ type: TOGGLE_TIMER });
+
+/* ------------------------------------------------------------------ */
+/* Opponents actions                                                   */
+/* ------------------------------------------------------------------ */
+
+export const setPlayer2Avatar = (avatar) => ({ type: SET_PLAYER2_AVATAR, payload: avatar });
+export const addRecentOpponent = (entry) => ({ type: ADD_RECENT_OPPONENT, payload: entry });

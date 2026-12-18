@@ -54,6 +54,22 @@ export function nimSum(piles) {
   return piles.reduce((acc, n) => acc ^ n, 0);
 }
 
+/**
+ * Đánh giá thế bàn: true nếu người ĐANG tới lượt đi ở thế THẮNG
+ * (áp dụng đúng ngoại lệ cuối ván của Misère).
+ */
+export function isWinningPosition(piles, rule = 'misere') {
+  const remaining = piles.filter((n) => n > 0);
+  if (remaining.length === 0) return false; // không còn đĩa: người tới lượt đã thua
+  if (rule === 'normal') return nimSum(piles) !== 0;
+  // Misère
+  if (isEndgameAllSingles(piles)) {
+    const ones = piles.filter((n) => n === 1).length;
+    return ones % 2 === 0; // để lại số lẻ cột 1-đĩa là thế thắng
+  }
+  return nimSum(piles) !== 0;
+}
+
 /** Đúng khi sau nước đi mọi cột còn lại đều có <= 1 đĩa (giai đoạn cuối Misère). */
 export function isEndgameAllSingles(piles) {
   return piles.every((n) => n <= 1);
