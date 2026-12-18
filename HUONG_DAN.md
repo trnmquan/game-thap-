@@ -162,3 +162,32 @@ expo-image-picker · Fetch API + json-server
 | App gọi API bị timeout | Sai IP trong `shared/baseUrl.js`, json-server chưa chạy, hoặc firewall chặn cổng 3000 |
 | Lịch sử trống + badge offline | Bình thường khi không có server — dữ liệu trên máy vẫn xem được |
 | Expo Go báo lỗi khi mở project | Expo Go phải hỗ trợ đúng SDK của project (xem `package.json` → `expo`) |
+
+## 8. Build APK Android bằng EAS
+
+Yêu cầu: tài khoản [expo.dev](https://expo.dev) (miễn phí). File `eas.json` đã được cấu hình sẵn (profile `preview` xuất ra **APK**).
+
+Bước 1: cài EAS CLI và đăng nhập
+
+```powershell
+npm install -g eas-cli
+eas login
+```
+
+Bước 2: cấu hình project (chọn **y** khi hỏi tạo EAS project, chọn **All** cho platforms)
+
+```powershell
+npx cross-env EAS_NO_VCS=1 eas build:configure
+```
+
+Bước 3: build APK cho Android
+
+```powershell
+npx cross-env EAS_NO_VCS=1 eas build --platform android --profile preview --clear-cache
+```
+
+- Khi hỏi `What would you like your Android application id to be?` → nhấn **Enter** (dùng `com.trnmquan.miserenim` trong `app.json`).
+- Khi hỏi `Generate a new Android Keystore?` → chọn **y**.
+- Build chạy trên cloud của Expo; khi xong sẽ có link tải file `.apk`, cài trực tiếp lên điện thoại Android.
+
+> Lưu ý: EAS build chạy trên cloud nên không phụ thuộc IP máy bạn. Nhưng nếu app gọi API json-server thì server phải chạy cùng mạng với điện thoại (xem mục cấu hình `shared/baseUrl.js`).

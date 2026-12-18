@@ -1,5 +1,32 @@
 {
-  "plugins": [
-    "expo-status-bar"
-  ]
+  "expo": {
+    "name": "Misère Nim",
+    "slug": "misere-nim-expo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.trnmquan.miserenim",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Ứng dụng dùng camera để chụp ảnh đại diện.",
+        "NSPhotoLibraryUsageDescription": "Ứng dụng truy cập thư viện ảnh để chọn ảnh đại diện."
+      }
+    },
+    "android": {
+      "package": "com.trnmquan.miserenim",
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Ứng dụng dùng camera để chụp ảnh đại diện.",
+          "photosPermission": "Ứng dụng truy cập thư viện ảnh để chọn ảnh đại diện."
+        }
+      ]
+    ]
+  }
 }
