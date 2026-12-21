@@ -51,7 +51,7 @@ Mở Expo Go trên điện thoại và quét QR. Các chế độ:
 ```js
 const API_MODE = 'lan'; // 'lan' hoặc 'render'
 const LAN_URL = 'http://192.168.1.115:3000'; // <-- IP LAN của máy chạy json-server
-const RENDER_URL = 'https://misere-nim-api.onrender.com';
+const RENDER_URL = 'https://game-thap-1.onrender.com';
 ```
 
 ### Bước 1: Lấy IP LAN hiện tại của máy bạn

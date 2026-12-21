@@ -18,7 +18,7 @@ Tài liệu này được viết sau khi đọc **toàn bộ** source code của
 | Quản lý state | Redux (`createStore` classic) + `redux-thunk` + `redux-logger` (chỉ `__DEV__`) |
 | Lưu trữ | `redux-persist` + AsyncStorage (toàn bộ 5 slice) + json-server qua `db.json` (tùy chọn) |
 | Điều hướng | React Navigation v7: Drawer với 4 màn hình |
-| Backend | json-server (`npm run server`, cổng 3000) hoặc Render; **hiện app đang cấu hình dùng Render** `https://misere-nim-api.onrender.com` (xem mục 7) |
+| Backend | json-server (`npm run server`, cổng 3000) hoặc Render; **hiện app đang cấu hình dùng Render** `https://game-thap-1.onrender.com` (xem mục 7) |
 | Auth | **Chế độ Khách (guest) tự động** khi mở app. Code login/register/PATCH vẫn còn nhưng không còn UI đăng nhập |
 | Build | EAS (`eas.json`), profile `preview` ra APK Android |
 
@@ -137,7 +137,7 @@ Key persist: `persist:root`. Mọi thay đổi Redux được ghi xuống AsyncS
   - tránh lưu chuỗi base64 avatar vào match record (comment nhấn mạnh trong `GameComponent.persistMatch`) để `db.json`/AsyncStorage không phình.
 - `deleteMatch(id)`: nếu id không bắt đầu bằng `local-` thì gọi `DELETE /matches/:id` trước;.fail thì báo lỗi, không xóa local.
 - Nếu server không kết nối được: `FETCH_MATCHES_FAILURE` → `errMess` → `HistoryComponent` hiện banner "Đang xem dữ liệu trên máy" + nút "Thử lại". Dữ liệu local vẫn dùng được.
-- URL được chọn trong `shared/baseUrl.js` qua `API_MODE`: **hiện đang là `'render'`** → `https://misere-nim-api.onrender.com`. Nhánh `'lan'` (`http://192.168.1.115:3000`, phải sửa IP) vẫn giữ lại để đổi lại khi cần. Free tier Render có cold start & reset db. ⚠️ Kiểm tra ngày 21/12/2026: cả `/users` và `/matches` trên link Render này đều trả **404** (xem mục 7).
+- URL được chọn trong `shared/baseUrl.js` qua `API_MODE`: **hiện đang là `'render'`** → `https://game-thap-1.onrender.com` (đã kiểm tra 21/12/2026: `/users` và `/matches` đều trả **200**). Nhánh `'lan'` (`http://192.168.1.115:3000`, phải sửa IP) vẫn giữ lại để đổi lại khi cần. Free tier Render có cold start & reset db.
 
 ### 4.3. Avatar (camera / thư viện)
 
@@ -265,7 +265,7 @@ Một nước đi = `{ pile: chỉ số cột (0-based), count: số đĩa lấy
 3. **Guest không đổi được tên** (cố định "Khách"), chỉ đổi avatar. Stats trong drawer lọc trận theo `m.player1Name === 'Khách'` hoặc (`user.isGuest && m.player1Id==='guest'`) — trận mẫu có tên khác sẽ không được tính vào stats.
 4. **Trận mẫu trong `db.json` có `createdAt` tháng 3/2026** trong khi hôm nay là 12/2026 — chỉ là dữ liệu seed, không ảnh hưởng logic.
 5. **Password plaintext trong `db.json`** (`123456`, `nim2026`) — chỉ phù hợp demo json-server, không dùng cho production.
-6. **App hiện dùng Render** (`API_MODE = 'render'` trong `shared/baseUrl.js`). Tuy nhiên khi kiểm tra ngày 21/12/2026, `https://misere-nim-api.onrender.com/users` và `/matches` **đều trả 404** — backend Render có thể đã bị xóa/service ngủ vĩnh viễn hoặc chưa deploy đúng. Hệ quả: `fetchMatches()` vào nhánh failure → màn Lịch sử hiện banner "Đang xem dữ liệu trên máy" và lịch sử chỉ là trận local trên AsyncStorage. Muốn dùng lại server LAN: đổi `API_MODE` thành `'lan'`, sửa `LAN_URL` theo IP máy chạy `npm run server` (xem `HUONG_DAN.md` mục 4). Hoặc deploy lại json-server lên Render và cập nhật `RENDER_URL` bằng URL mới. **Cấu hình Render đã được sửa trong commit `4abd898`**: khai báo `json-server@0.17.4` trong `dependencies` (npx sẽ dùng binary local, không tải nhầm bản v1 cần thư mục `public` gây lỗi `ENOENT /opt/render/project/src/public` → SIGTERM), và đổi script `start` thành `json-server --watch db.json --host 0.0.0.0 --port ${PORT:-3000}`. Trên Render dùng Start Command `npm start` (Render tự truyền biến môi trường `PORT`, không được hard-code 3000). Sau mỗi push lên `main`, vào Manual Deploy → Deploy latest commit rồi thử lại `/matches`.
+6. **App hiện dùng Render** (`API_MODE = 'render'` trong `shared/baseUrl.js`) tại `https://game-thap-1.onrender.com` — đã kiểm tra 21/12/2026: `/users` và `/matches` đều trả **200** sau khi deploy thành công. Domain cũ `misere-nim-api.onrender.com` trả 404 nên đã bị thay (commit `2c34d86`). Muốn dùng lại server LAN: đổi `API_MODE` thành `'lan'`, sửa `LAN_URL` theo IP máy chạy `npm run server` (xem `HUONG_DAN.md` mục 4). **Lịch sử deploy Render**: commit `4abd898` khai báo `json-server@0.17.4` trong `dependencies` (npx sẽ dùng binary local, không tải nhầm bản v1 cần thư mục `public` gây lỗi `ENOENT /opt/render/project/src/public` → SIGTERM) và đổi script `start` thành `json-server --watch db.json --host 0.0.0.0 --port ${PORT:-3000}`. Trên Render dùng Start Command `npm start` (Render tự truyền biến môi trường `PORT`). Sau mỗi push lên `main`, vào Manual Deploy → Deploy latest commit.
 7. `React Navigation v7` + `react-native-gesture-handler` import đầu tiên trong `App.js` là bắt buộc; nếu thiếu sẽ lỗi runtime.
 8. Redux logger chỉ chạy khi `__DEV__`; thunk dùng cú pháp `import { thunk } from 'redux-thunk'` (redux-thunk v3), `redux@4` — đây là lý do `.npmrc` bật `legacy-peer-deps`.
 9. `app.json` đã bỏ `edgeToEdgeEnabled`/`newArchEnabled` để `expo-doctor` pass (xem git log). Quyền Android chỉ khai báo `RECORD_AUDIO` (thừa, không dùng) — camera/ảnh được khai báo qua plugin `expo-image-picker`.
