@@ -8,7 +8,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "expo": "expo start",
+    "start-expo": "expo start",
     "server": "json-server --watch db.json --host 0.0.0.0 --port 3000"
   },
   "dependencies": {
