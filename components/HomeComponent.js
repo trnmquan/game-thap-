@@ -20,10 +20,12 @@ import { AVATARS } from '../shared/avatars';
 import { getTheme } from '../shared/theme';
 import PlayerAvatar from './PlayerAvatar';
 
+// ⚠️ Hiện tại CHỈ còn chế độ 2 người chung máy. Code Bot vẫn còn ở engine/nimAI.
 const MODES = [
   { key: 'pvp', title: '2 Người (Pass & Play)', emoji: '👥', color: '#0ea5e9' },
 ];
 
+// Nhãn hiển thị cho 4 bộ cột trong Picker.
 const BOARD_LABELS = {
   classic: '(3, 5, 7) — Cổ điển',
   quick: '(1, 3, 5) — Nhanh',
@@ -50,30 +52,36 @@ class HomeComponent extends React.Component {
     this.vsTimeout = null;
   }
 
+  // Tải lịch sử (cập nhật đối thủ gần đây).
   componentDidMount() {
     this.props.fetchMatches();
   }
 
   componentWillUnmount() {
+    // Tránh navigate sang GameScreen sau khi rời màn.
     if (this.vsTimeout) clearTimeout(this.vsTimeout);
   }
 
   /* ---------------- Avatar đối thủ ---------------- */
 
+  /** Lưu avatar P2 vào Redux (slice opponents). */
   applyAvatar = (avatar) => {
     this.props.setPlayer2Avatar(avatar);
   };
 
+  /** Chụp selfie → data URI → lưu làm avatar P2. */
   handleCamera = async () => {
     const uri = await pickAvatarFromCamera();
     if (uri) this.applyAvatar(uri);
   };
 
+  /** Chọn ảnh trong thư viện → data URI → lưu làm avatar P2. */
   handleLibrary = async () => {
     const uri = await pickAvatarFromLibrary();
     if (uri) this.applyAvatar(uri);
   };
 
+  /** Alert 4 lựa chọn: camera / thư viện / emoji / đóng. */
   openAvatarMenu = () => {
     Alert.alert(
       'Avatar Người chơi 2',
@@ -89,13 +97,16 @@ class HomeComponent extends React.Component {
 
   /* ---------------- Bắt đầu ván ---------------- */
 
+  /** Từ state local + props Redux, tạo config đầy đủ cho Redux game. */
   buildConfig = () => {
     const { mode, difficulty, boardKey, misere, firstTurn, player2Name } = this.state;
     const { currentUser, player2Avatar } = this.props;
+    // Bot thì tên tự động "Bot (Độ khó)", không thì dùng tên user nhập.
     const opponentName = mode === 'bot'
       ? `Bot (${DIFFICULTY_LABELS[difficulty]})`
       : (player2Name.trim() || 'Player 2');
 
+    // Mảng mới từ preset/random.
     const board = getBoardFromPreset(boardKey);
     return {
       mode,
@@ -113,13 +124,16 @@ class HomeComponent extends React.Component {
     };
   };
 
+  /** Reset ván cũ, tạo ván mới, hiện VS splash 1.5s rồi chuyển màn. */
   handleStart = () => {
     const config = this.buildConfig();
     // Lưu đối thủ gần đây (chỉ tên + avatar, không lưu moves/base64 nặng trùng lặp).
     if (config.mode === 'pvp') {
       this.props.addRecentOpponent({ name: config.opponentName, avatar: config.player2Avatar });
     }
+    // Dọn state ván cũ trước.
     this.props.resetGame();
+    // Tạo ván mới (active=true).
     this.props.startGame(config);
     this.setState({ showVs: true, vsBoard: config });
     this.vsTimeout = setTimeout(() => {
@@ -131,6 +145,7 @@ class HomeComponent extends React.Component {
 
   /* ---------------- Render ---------------- */
 
+  /** 1 thẻ chế độ (hiện chỉ có PvP). */
   renderModeCard = (item, t) => {
     const active = this.state.mode === item.key;
     return (
@@ -149,6 +164,7 @@ class HomeComponent extends React.Component {
     );
   };
 
+  /** Chip đối thủ gần đây: chạm → điền tên + avatar vào state/store. */
   renderRecentOpponents = (t) => {
     const { recentOpponents } = this.props;
     if (!recentOpponents || recentOpponents.length === 0) return null;
@@ -174,6 +190,7 @@ class HomeComponent extends React.Component {
     );
   };
 
+  /** Modal chọn emoji avatar cho P2 (grid AVATARS). */
   renderEmojiPicker = (t) => (
     <Modal
       visible={this.state.showEmojiPicker}
@@ -210,8 +227,10 @@ class HomeComponent extends React.Component {
     </Modal>
   );
 
+  /** VS splash: 2 avatar + chữ VS + luật + người đi trước (hiện 1.5s). */
   renderVsSplash = (t) => {
     const cfg = this.state.vsBoard;
+    // Chưa bấm Bắt đầu → không render.
     if (!cfg) return null;
     return (
       <Modal visible={this.state.showVs} transparent animationType="fade">
@@ -363,6 +382,7 @@ class HomeComponent extends React.Component {
   }
 }
 
+// mapStateToProps: lấy user, darkMode và dữ liệu opponents từ store.
 const mapStateToProps = (state) => ({
   currentUser: state.auth.currentUser,
   darkMode: state.settings.darkMode,
@@ -370,6 +390,7 @@ const mapStateToProps = (state) => ({
   recentOpponents: state.opponents.recentOpponents,
 });
 
+// connect: inject props + action creators vào HomeComponent.
 export default connect(mapStateToProps, {
   startGame, resetGame, fetchMatches, setPlayer2Avatar, addRecentOpponent,
 })(HomeComponent);

@@ -21,9 +21,12 @@ import { getTheme } from '../shared/theme';
 import { pickAvatarFromCamera, pickAvatarFromLibrary } from '../shared/avatarPicker';
 import PlayerAvatar from './PlayerAvatar';
 
+// Thời gian mỗi lượt khi bật timer.
 const TURN_SECONDS = 15;
+// Số lượt gợi ý tối đa mỗi ván.
 const HINT_LIMIT = 2;
 
+/** Đổi ms thành chuỗi dễ đọc ('1 phút 5 giây'). */
 function formatDuration(ms) {
   if (!ms || ms < 0) return '0 giây';
   const total = Math.floor(ms / 1000);
@@ -65,6 +68,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Lifecycle ---------------- */
 
+  // Navigation focus/blur: quay lại màn thì zoom bàn + reset timer; rời đi thì dừng timer/bot.
   componentDidMount() {
     this.mounted = true;
     this.focusSubscription = this.props.navigation.addListener('focus', this.replayEntrance);
@@ -120,6 +124,7 @@ class GameComponent extends React.Component {
     this.maybeScheduleBot();
   }
 
+  // Chặn setState sau khi component đã gỡ + dọn timer/timeout/ref.
   componentWillUnmount() {
     this.mounted = false;
     this.clearTurnTimer();
@@ -131,6 +136,7 @@ class GameComponent extends React.Component {
     this.responders = {};
   }
 
+  /** Focus lại màn GameScreen: zoom bàn + khởi động lại timer. */
   replayEntrance = () => {
     if (this.boardRef && this.boardRef.current && this.boardRef.current.zoomIn) {
       this.boardRef.current.zoomIn(600);
@@ -140,6 +146,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Timer ---------------- */
 
+  /** Dừng interval đếm ngược. */
   clearTurnTimer = () => {
     if (this.turnTimer) {
       clearInterval(this.turnTimer);
@@ -147,6 +154,7 @@ class GameComponent extends React.Component {
     }
   };
 
+  /** Hủy timeout của bot + reset cờ botThinking/botScheduledFor. */
   cancelBot = () => {
     if (this.botTimeout) {
       clearTimeout(this.botTimeout);
@@ -156,6 +164,7 @@ class GameComponent extends React.Component {
     if (this.state.botThinking) this.setState({ botThinking: false });
   };
 
+  /** Đồng bộ timer: không chạy nếu tắt settings / ván xong / có winner / lượt bot. */
   syncTurnTimer = (reset) => {
     this.clearTurnTimer();
     const { game, timerEnabled } = this.props;
@@ -179,6 +188,7 @@ class GameComponent extends React.Component {
     }, 1000);
   };
 
+  /** Hết giờ: tự cắt ngẫu nhiên một nước hợp lệ. */
   handleTimeout = () => {
     const { game } = this.props;
     if (!this.canAct()) return;
@@ -190,6 +200,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Bot ---------------- */
 
+  /** Chỉ lên lịch bot khi đến lượt opponent, không animation, chưa schedule. */
   maybeScheduleBot = () => {
     const { game } = this.props;
     if (!game.active || !game.config || game.winner) return;
@@ -203,6 +214,7 @@ class GameComponent extends React.Component {
     }
   };
 
+  /** Bot "nghĩ" 700–1000ms rồi dispatch nước đi theo độ khó. */
   scheduleBotMove = () => {
     const { game } = this.props;
     this.botScheduledFor = game.totalMoves;
@@ -224,6 +236,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Helpers ---------------- */
 
+  /** Có được phép thao tác bàn phía người chơi không. */
   canAct = () => {
     const { game } = this.props;
     const { isAnimating, botThinking } = this.state;
@@ -232,6 +245,7 @@ class GameComponent extends React.Component {
     return true;
   };
 
+  /** Tên hiển thị của 1 bên ('player' | 'opponent'). */
   getDisplayName = (side) => {
     const { game, currentUser } = this.props;
     if (!game.config) return side;
@@ -239,6 +253,7 @@ class GameComponent extends React.Component {
     return game.config.opponentName || 'Đối thủ';
   };
 
+  /** Avatar: ưu tiên đổi nhanh trong state, rồi config, rồi fallback. */
   getAvatar = (side) => {
     const { game, currentUser } = this.props;
     const quick = this.state.quickAvatars[side];
@@ -253,6 +268,7 @@ class GameComponent extends React.Component {
   };
 
   /** Chạm avatar -> chụp / chọn ảnh / emoji cho nhanh giữa ván. */
+  /** Chạm avatar → Alert chọn chụp / chọn ảnh (chỉ đổi trong ván). */
   handleAvatarTap = (side) => {
     Alert.alert(
       'Đổi avatar',
@@ -265,12 +281,14 @@ class GameComponent extends React.Component {
     );
   };
 
+  /** Lấy data URI rồi ghi vào state.quickAvatars[side]. */
   setAvatar = async (side, source) => {
     const uri = source === 'camera' ? await pickAvatarFromCamera() : await pickAvatarFromLibrary();
     if (!uri) return;
     this.setState((s) => ({ quickAvatars: { ...s.quickAvatars, [side]: uri } }));
   };
 
+  /** Tổng số đĩa một bên đã cắt (tính từ history). */
   capturedBy = (side) => this.props.game.history
     .filter((h) => h.by === side)
     .reduce((sum, h) => sum + h.move.count, 0);
@@ -287,6 +305,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Chạm / Vuốt ---------------- */
 
+  /** Cache PanResponder: vuốt ngang >60px cắt ngay, chạm thì chọn. */
   makeResponder = (pile, index) => {
     const key = `${pile}-${index}`;
     if (this.responders[key]) return this.responders[key];
@@ -316,6 +335,7 @@ class GameComponent extends React.Component {
     return this.responders[key];
   };
 
+  /** Chạm lại đúng đĩa đang chọn → xác nhận; chạm đĩa khác → đổi selection. */
   handleTap = (pile, index) => {
     if (!this.canAct()) return;
     const sel = this.state.selected;
@@ -331,6 +351,7 @@ class GameComponent extends React.Component {
     });
   };
 
+  /** Xác nhận cắt từ disk đã chọn trở lên trong cùng cột. */
   confirmSelection = () => {
     const { selected } = this.state;
     if (!selected || !this.canAct()) return;
@@ -342,12 +363,14 @@ class GameComponent extends React.Component {
     );
   };
 
+  /** Hủy selection, xóa status. */
   handleCancelSelection = () => {
     this.setState({ selected: null, statusText: '' });
   };
 
   /* ---------------- Thực thi nước đi ---------------- */
 
+  /** Validate → animate cascade → dispatch APPLY_MOVE → reset timer. */
   executeMove = (move, by) => {
     const { game } = this.props;
     if (!game.active || game.winner || this.animatingRef) return;
@@ -396,6 +419,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Undo / Hint ---------------- */
 
+  /** Undo 1 nước (PvP) hoặc cả cặp người + bot (khi đấu bot). */
   handleUndo = () => {
     const { game } = this.props;
     if (!game.active || game.winner || this.state.isAnimating || game.history.length === 0) {
@@ -416,6 +440,7 @@ class GameComponent extends React.Component {
     this.setState({ selected: null, hint: null, statusText: pair ? 'Đã hoàn tác cặp nước người + Bot' : 'Đã hoàn tác 1 nước' });
   };
 
+  /** Tối đa 2 gợi ý/ván; dùng getHint (XOR), nhấp nháy disk 2.6s. */
   handleHint = () => {
     const { game } = this.props;
     if (!this.canAct()) return;
@@ -436,6 +461,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Kết thúc ván ---------------- */
 
+  /** Hết đĩa → xác định winner theo luật → dispatch FINISH_GAME. */
   finishCurrentGame = () => {
     this.finishing = true;
     const { game } = this.props;
@@ -454,6 +480,7 @@ class GameComponent extends React.Component {
     });
   };
 
+  /** Lưu trận vào lịch sử (không lưu base64 avatar để tránh phình db). */
   persistMatch = () => {
     const { game } = this.props;
     if (!game.result) return;
@@ -480,6 +507,7 @@ class GameComponent extends React.Component {
     }
   };
 
+  /** Chơi lại: dọn mọi ref/state, tạo ván mới từ config cũ. */
   handleReplay = () => {
     const { game } = this.props;
     this.clearTurnTimer();
@@ -503,6 +531,7 @@ class GameComponent extends React.Component {
     this.secondsRef = TURN_SECONDS;
   };
 
+  /** Đổi thiết lập: dọn timer/bot, reset ván, về HomeScreen. */
   handleChangeSettings = () => {
     this.clearTurnTimer();
     this.cancelBot();
@@ -519,6 +548,7 @@ class GameComponent extends React.Component {
 
   /* ---------------- Render ---------------- */
 
+  /** Thẻ trạng thái 1 bên: avatar, tên, số đĩa đã cắt, chấm lượt. */
   renderStatusCard = (side, t) => {
     const { game } = this.props;
     const active = game.active && game.turn === side && !game.winner;
@@ -551,6 +581,7 @@ class GameComponent extends React.Component {
     );
   };
 
+  /** Thanh timer 15s: ẩn nếu tắt; <5s thì đỏ + pulse. */
   renderTimer = (t) => {
     const { timerEnabled } = this.props;
     if (!timerEnabled) return null;
@@ -578,6 +609,7 @@ class GameComponent extends React.Component {
     );
   };
 
+  /** 1 đĩa: width giảm dần theo index, pulse khi chọn/gợi ý. */
   renderDisk = (pile, index, color) => {
     const { selected, hint, isAnimating } = this.state;
     const key = `${pile}-${index}`;
@@ -624,6 +656,7 @@ class GameComponent extends React.Component {
     );
   };
 
+  /** 1 cột: cọc + đĩa + đế + badge "Cắt N đĩa". */
   renderColumn = (pile, t) => {
     const { game } = this.props;
     const height = game.piles[pile] || 0;
@@ -661,6 +694,7 @@ class GameComponent extends React.Component {
     );
   };
 
+  /** Modal luật chơi (nút ? ở đầu bàn). */
   renderHelpModal = (t) => {
     const misere = this.props.game.config && this.props.game.config.rule === 'misere';
     return (
@@ -687,6 +721,7 @@ class GameComponent extends React.Component {
     );
   };
 
+  /** Modal kết quả: thắng bounceIn + 👑, thua shake + mờ, stats. */
   renderResultModal = (t) => {
     const { game } = this.props;
     if (!game.result) return null;
@@ -858,6 +893,7 @@ class GameComponent extends React.Component {
   }
 }
 
+// mapStateToProps: lấy game, user, darkMode, timerEnabled từ store.
 const mapStateToProps = (state) => ({
   game: state.game,
   currentUser: state.auth.currentUser,
@@ -865,10 +901,12 @@ const mapStateToProps = (state) => ({
   timerEnabled: state.settings.timerEnabled,
 });
 
+// connect: inject props + mọi action creator cần thiết.
 export default connect(mapStateToProps, {
   applyMove, undoMove, finishGame, useHint, startGame, resetGame, addMatch, addRecentOpponent,
 })(GameComponent);
 
+// Style: nhóm bàn chơi / đĩa / timer / nút / modal.
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 14, paddingBottom: 32 },

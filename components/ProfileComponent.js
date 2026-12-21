@@ -17,6 +17,7 @@ import { pickAvatarFromCamera, pickAvatarFromLibrary } from '../shared/avatarPic
 import PlayerAvatar from './PlayerAvatar';
 
 class ProfileComponent extends React.Component {
+  // State local khởi tạo từ currentUser (guest): tên, avatar, cờ saving.
   constructor(props) {
     super(props);
     const user = props.currentUser;
@@ -27,6 +28,7 @@ class ProfileComponent extends React.Component {
     };
   }
 
+  // Khi currentUser đổi (vd. vừa updateProfile) → đồng bộ lại state local.
   componentDidUpdate(prevProps) {
     if (prevProps.currentUser !== this.props.currentUser && this.props.currentUser) {
       this.setState({
@@ -36,6 +38,8 @@ class ProfileComponent extends React.Component {
     }
   }
 
+// Guest: ô tên bị khóa cứng là 'Khách' (editable=!isGuest); chỉ đổi avatar.
+  /** Validate tên → dispatch updateProfile → Alert kết quả. */
   handleSave = async () => {
     const { displayName, avatar } = this.state;
     if (!displayName.trim()) {
@@ -58,16 +62,19 @@ class ProfileComponent extends React.Component {
     );
   };
 
+  /** Chụp selfie → data URI → set vào state (chưa lưu, đợi bấm Lưu). */
   handleCamera = async () => {
     const uri = await pickAvatarFromCamera();
     if (uri) this.setState({ avatar: uri });
   };
 
+  /** Chọn ảnh thư viện → data URI → set vào state. */
   handleLibrary = async () => {
     const uri = await pickAvatarFromLibrary();
     if (uri) this.setState({ avatar: uri });
   };
 
+  /** Grid 16 emoji AVATARS, chạm chọn → set state. */
   renderAvatarGrid = (t) => (
     <View style={styles.avatarGrid}>
       {AVATARS.map((a) => (
@@ -189,6 +196,7 @@ class ProfileComponent extends React.Component {
   }
 }
 
+// mapStateToProps: lấy user, darkMode, timerEnabled, errMess từ store.
 const mapStateToProps = (state) => ({
   currentUser: state.auth.currentUser,
   darkMode: state.settings.darkMode,

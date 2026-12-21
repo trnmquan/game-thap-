@@ -20,8 +20,10 @@ import HistoryComponent from './HistoryComponent';
 import ProfileComponent from './ProfileComponent';
 import PlayerAvatar from './PlayerAvatar';
 
+// createDrawerNavigator: tạo navigator kiểu Drawer cho 4 màn hình.
 const Drawer = createDrawerNavigator();
 
+/** Nội dung menu Drawer: avatar, tên, stats, 4 mục, nút đổi theme. */
 class CustomDrawerContent extends React.Component {
   render() {
     const { user, matches, darkMode, toggleDarkMode, ...rest } = this.props;
@@ -77,12 +79,14 @@ class CustomDrawerContent extends React.Component {
   }
 }
 
+// connect: lấy user/matches/darkMode từ store, dispatch toggleDarkMode.
 const ConnectedDrawerContent = connect((state) => ({
   user: state.auth.currentUser,
   matches: state.matches.matches,
   darkMode: state.settings.darkMode,
 }), { toggleDarkMode })(CustomDrawerContent);
 
+/** MainDrawer: khai báo 4 màn hình + cấu hình màu Navigation. */
 class MainDrawer extends React.Component {
   componentDidMount() {
     // Tải sẵn lịch sử để drawer có stats ngay khi vào app.
@@ -145,11 +149,13 @@ class MainDrawer extends React.Component {
   }
 }
 
+// connect: lấy darkMode làm navTheme, dispatch fetchMatches lúc mount.
 const ConnectedDrawer = connect(
   (state) => ({ darkMode: state.settings.darkMode }),
   { fetchMatches }
 )(MainDrawer);
 
+/** RootNavigation: tự tạo user khách nếu chưa có, rồi render Drawer. */
 class RootNavigation extends React.Component {
   componentDidMount() {
     // Không còn đăng nhập: tự tạo phiên khách ngay khi mở app.
@@ -163,8 +169,10 @@ class RootNavigation extends React.Component {
   }
 }
 
+// connect: currentUser quyết định render; loginGuest là action dispatch.
 const ConnectedRoot = connect((state) => ({ currentUser: state.auth.currentUser }), { loginGuest })(RootNavigation);
 
+// Style chung của Drawer.
 const styles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16, alignItems: 'flex-start' },
   name: { fontSize: 18, fontWeight: 'bold', marginTop: 12 },
@@ -183,6 +191,7 @@ const styles = StyleSheet.create({
   themeText: { fontSize: 13, fontWeight: '600', marginLeft: 10 },
 });
 
+/** MainComponent: lớp ngoài cùng, chỉ render ConnectedRoot. */
 export default class MainComponent extends React.Component {
   render() {
     return <ConnectedRoot />;

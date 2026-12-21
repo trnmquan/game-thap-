@@ -6,10 +6,11 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
 
+/** Chuyển asset từ expo-image-picker thành data URI base64 (ưu tiên base64). */
 function toDataUri(asset) {
   if (!asset) return null;
   if (asset.base64) return `data:image/jpeg;base64,${asset.base64}`;
-  return asset.uri || null;
+  return asset.uri || null; // Fallback: URI file tạm (ít dùng hơn).
 }
 
 /** Mở camera trước, crop vuông, nén mạnh để không phình AsyncStorage. */
@@ -24,13 +25,13 @@ export async function pickAvatarFromCamera() {
       return null;
     }
     const result = await ImagePicker.launchCameraAsync({
-      cameraType: ImagePicker.CameraType.front,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.3,
-      base64: true,
+      cameraType: ImagePicker.CameraType.front, // Camera trước (selfie).
+      allowsEditing: true,                      // Cho crop.
+      aspect: [1, 1],                           // Crop vuông.
+      quality: 0.3,                             // Nén mạnh để base64 nhỏ.
+      base64: true,                             // Lấy chuỗi base64 thay vì chỉ uri.
     });
-    if (result.canceled) return null;
+    if (result.canceled) return null;           // User hủy → không đổi avatar.
     return toDataUri(result.assets && result.assets[0]);
   } catch (e) {
     Alert.alert('Lỗi Camera', e.message || 'Không mở được camera.');
@@ -38,7 +39,7 @@ export async function pickAvatarFromCamera() {
   }
 }
 
-/** Chọn ảnh có sẵn trong thư viện ảnh. */
+/** Chọn ảnh có sẵn trong thư viện ảnh (cùng chuẩn crop/nén với camera). */
 export async function pickAvatarFromLibrary() {
   try {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -50,7 +51,7 @@ export async function pickAvatarFromLibrary() {
       return null;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ImagePicker.MediaTypeOptions.Images, // Chỉ lấy ảnh, không lấy video.
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.3,

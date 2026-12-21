@@ -7,21 +7,26 @@ import React from 'react';
 import { View, Text, Image } from 'react-native';
 
 export default class PlayerAvatar extends React.Component {
+  /** Kiểm tra giá trị avatar có phải chuỗi ảnh hay không. */
   isImage(value) {
     if (!value || typeof value !== 'string') return false;
     return (
-      value.startsWith('data:image') ||
-      value.startsWith('file://') ||
-      value.startsWith('http://') ||
-      value.startsWith('https://')
+      value.startsWith('data:image') || // Ảnh chụp/chọn nén base64.
+      value.startsWith('file://') ||    // File ảnh tạm.
+      value.startsWith('http://') ||    // Ảnh từ server http.
+      value.startsWith('https://')      // Ảnh từ server https.
     );
   }
 
   render() {
     const {
-      avatar, size = 40, fallback = '🙂', borderColor = 'transparent', backgroundColor = '#334155',
+      avatar,                    // Giá trị ảnh/emoji cần hiển thị.
+      size = 40,                 // Đường kính (mặc định 40px).
+      fallback = '🙂',           // Emoji khi avatar rỗng.
+      borderColor = 'transparent', // Màu viền (thường là t.primary).
+      backgroundColor = '#334155', // Nền khi là emoji.
     } = this.props;
-    const radius = size / 2;
+    const radius = size / 2;           // Bo tròn thành hình tròn.
     const showImage = this.isImage(avatar);
 
     return (
@@ -35,16 +40,18 @@ export default class PlayerAvatar extends React.Component {
           backgroundColor,
           alignItems: 'center',
           justifyContent: 'center',
-          overflow: 'hidden',
+          overflow: 'hidden', // Cắt ảnh theo khung tròn.
         }}
       >
         {showImage ? (
+          // Ảnh thật: render <Image>, tỉ lệ cover để không méo.
           <Image
             source={{ uri: avatar }}
             style={{ width: size, height: size }}
             resizeMode="cover"
           />
         ) : (
+          // Emoji (hoặc fallback): render <Text> với cỡ chữ nửa đường kính.
           <Text style={{ fontSize: size * 0.5 }}>{avatar || fallback}</Text>
         )}
       </View>

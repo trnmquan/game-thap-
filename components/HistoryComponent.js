@@ -7,20 +7,23 @@ import {
   View, Text, StyleSheet, Alert, RefreshControl, TouchableOpacity, Modal, ScrollView, Platform,
 } from 'react-native';
 import { SwipeListView } from 'react-native-swipe-list-view';
+// date-fns: formatting/parse ngày createdAt của trận.
 import { format, isValid, parseISO } from 'date-fns';
 import { connect } from 'react-redux';
 import * as Animatable from 'react-native-animatable';
 import { fetchMatches, deleteMatch, startGame, resetGame } from '../redux/ActionCreators';
 import { getTheme } from '../shared/theme';
-import { isWinningPosition } from '../shared/nimAI';
+import { isWinningPosition } from '../shared/nimAI'; // Dùng lại để phát hiện nước sai (blunder).
 import PlayerAvatar from './PlayerAvatar';
 
+// 3 chip lọc: tất cả / đấu bot / 2 người.
 const FILTERS = [
   { key: 'all', label: 'Tất cả' },
   { key: 'bot', label: 'Đấu Bot' },
   { key: 'pvp', label: '2 Người' },
 ];
 
+/** Format createdAt (ISO string hoặc timestamp) thành 'dd/MM/yyyy - HH:mm'. */
 function formatDate(value) {
   try {
     const date = typeof value === 'string' ? parseISO(value) : new Date(value);
@@ -30,6 +33,7 @@ function formatDate(value) {
   }
 }
 
+/** Format duration (ms) thành 'X phút Y giây' hoặc 'Y giây'. */
 function formatDuration(ms) {
   if (!ms || ms < 0) return '0 giây';
   const total = Math.floor(ms / 1000);
@@ -40,24 +44,24 @@ function formatDuration(ms) {
 
 /** Đánh dấu nước đi làm mất thế thắng (so sánh thế trước/sau bằng XOR + Misère). */
 function annotateMoves(moves, rule) {
-  if (!Array.isArray(moves)) return [];
+  if (!Array.isArray(moves)) return []; // Trận cũ không có moves → trả mảng rỗng.
   let board = null;
   return moves.map((m, i) => {
-    const before = i === 0 ? null : (moves[i - 1].boardAfter || null);
-    // boardBefore của nước đầu không có trong moves -> lấy boardAfter rồi cộng lại số đĩa đã cắt.
+    const before = i === 0 ? null : (moves[i - 1].boardAfter || null); // Thế trước = boardAfter của nước trước.
+    // Nước đầu không có boardBefore → lấy boardAfter rồi cộng lại số đĩa đã cắt.
     let boardBefore = before;
     if (!boardBefore && Array.isArray(m.boardAfter)) {
       boardBefore = m.boardAfter.slice();
-      boardBefore[m.col - 1] += m.cutCount;
+      boardBefore[m.col - 1] += m.cutCount; // col ở dạng 1-based → trừ 1.
     }
     let blunder = false;
     if (boardBefore && Array.isArray(m.boardAfter)) {
-      const wasWinning = isWinningPosition(boardBefore, rule);
-      const nowWinning = isWinningPosition(m.boardAfter, rule);
-      // Đang giữ thế thắng mà đi xong đưa đối thủ vào thế thắng -> nước sai chí mạng.
+      const wasWinning = isWinningPosition(boardBefore, rule);   // Trước: người đi đang thắng.
+      const nowWinning = isWinningPosition(m.boardAfter, rule);  // Sau: người SẮP TỚI đang thắng.
+      // Đang giữ thế thắng mà đi xong đưa đối thủ vào thế thắng → nước sai chí mạng.
       blunder = wasWinning && nowWinning;
     }
-    board = m.boardAfter;
+    board = m.boardAfter; // Biến board chỉ để tracking (không dùng ngoài map).
     return { ...m, blunder };
   });
 }
@@ -65,13 +69,14 @@ function annotateMoves(moves, rule) {
 class HistoryComponent extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { filter: 'all', detail: null };
+    this.state = { filter: 'all', detail: null }; // detail = trận đang xem trong Modal.
   }
 
   componentDidMount() {
-    this.props.fetchMatches();
+    this.props.fetchMatches(); // Tải lại lịch sử mỗi lần vào màn.
   }
 
+  /** Alert xác nhận rồi dispatch deleteMatch(id). */
   handleDelete = (id, name) => {
     Alert.alert(
       'Xóa trận đấu?',
@@ -91,6 +96,7 @@ class HistoryComponent extends React.Component {
     );
   };
 
+  /** Tái đấu: dùng lại board/rule/mode của trận cũ, random người đi trước, sang GameScreen. */
   handleRematch = (match) => {
     if (!match) return;
     const boardInit = Array.isArray(match.boardInit) ? match.boardInit : [3, 5, 7];
@@ -104,9 +110,9 @@ class HistoryComponent extends React.Component {
       player2Avatar: '🧑',
       board: boardInit.slice(),
       boardInit: boardInit.slice(),
-      boardKey: 'classic',
+      boardKey: 'classic', // Không lưu boardKey trong record → mặc định classic.
       rule: match.rule || 'misere',
-      firstTurn: 'random', // đảo người đi trước
+      firstTurn: 'random', // Đảo người đi trước.
       player2Name: match.opponentName || 'Player 2',
     });
     this.setState({ detail: null });
@@ -115,6 +121,7 @@ class HistoryComponent extends React.Component {
 
   /* ---------------- Render ---------------- */
 
+  /** Header: tiêu đề + 3 chip lọc. */
   renderHeader = (t) => (
     <View style={styles.header}>
       <Text style={[styles.title, { color: t.primary }]}>LỊCH SỬ TRẬN</Text>
@@ -138,6 +145,7 @@ class HistoryComponent extends React.Component {
     </View>
   );
 
+  /** Banner khi fetch lỗi: hiện dữ liệu local + nút thử lại. */
   renderOfflineBanner = (t) => {
     const { errMess } = this.props;
     if (!errMess) return null;
@@ -156,6 +164,7 @@ class HistoryComponent extends React.Component {
     );
   };
 
+  /** Item ẩn phía sau khi vuốt trái: nút Xóa. */
   renderHiddenItem = (data, t) => (
     <View style={[styles.rowBack, { backgroundColor: t.danger }]}>
       <View style={styles.backSpacer} />
@@ -169,11 +178,12 @@ class HistoryComponent extends React.Component {
     </View>
   );
 
+  /** 1 dòng trận trong danh sách: avatar, winner, tên, ngày, số lượt, luật, cột, chế độ. */
   renderItem = ({ item }, t) => (
     <TouchableOpacity
       activeOpacity={0.85}
       style={[styles.listItem, { backgroundColor: t.surface, shadowColor: t.shadow }]}
-      onPress={() => this.setState({ detail: item })}
+      onPress={() => this.setState({ detail: item })} // Mở Modal chi tiết.
     >
       <PlayerAvatar
         avatar={item.mode === 'bot' ? '🤖' : '🧑'}
@@ -200,10 +210,11 @@ class HistoryComponent extends React.Component {
     </TouchableOpacity>
   );
 
+  /** Modal slide-up: tóm tắt trận + nhật ký nước đi + 3 nút hành động. */
   renderDetailModal = (t) => {
     const { detail } = this.state;
     if (!detail) return null;
-    const moves = annotateMoves(detail.moves, detail.rule);
+    const moves = annotateMoves(detail.moves, detail.rule); // Gắn cờ blunder cho từng nước.
     return (
       <Modal visible transparent animationType="slide" onRequestClose={() => this.setState({ detail: null })}>
         <View style={[styles.modalOverlay, { backgroundColor: t.overlay }]}>
@@ -296,7 +307,7 @@ class HistoryComponent extends React.Component {
     const { matches, loading, darkMode } = this.props;
     const { filter } = this.state;
     const t = getTheme(darkMode);
-    const data = filter === 'all' ? matches : matches.filter((m) => m.mode === filter);
+    const data = filter === 'all' ? matches : matches.filter((m) => m.mode === filter); // Lọc theo chip.
 
     return (
       <View style={[styles.container, { backgroundColor: t.background }]}>
@@ -305,13 +316,13 @@ class HistoryComponent extends React.Component {
           keyExtractor={(item) => String(item.id)}
           renderItem={(row) => this.renderItem(row, t)}
           renderHiddenItem={(row) => this.renderHiddenItem(row, t)}
-          rightOpenValue={-84}
+          rightOpenValue={-84}    // Vuốt trái 84px để lộ nút xóa.
           disableRightSwipe
           ListHeaderComponent={this.renderHeader(t)}
           refreshControl={
             <RefreshControl
               refreshing={loading}
-              onRefresh={() => this.props.fetchMatches()}
+              onRefresh={() => this.props.fetchMatches()} // Kéo xuống → fetch lại.
               tintColor={t.primary}
               colors={[t.primary]}
             />
@@ -334,6 +345,7 @@ class HistoryComponent extends React.Component {
   }
 }
 
+// mapStateToProps: lấy matches/loading/errMess + darkMode từ store.
 const mapStateToProps = (state) => ({
   matches: state.matches.matches,
   loading: state.matches.loading,
@@ -376,7 +388,7 @@ const styles = StyleSheet.create({
   retryBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   tipBar: { paddingVertical: 10, paddingHorizontal: 16 },
   tip: { fontSize: 11, textAlign: 'center' },
-  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' }, // Modal trượt từ dưới lên.
   detailCard: {
     maxHeight: '85%', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18,
   },
