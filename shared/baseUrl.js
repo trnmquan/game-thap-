@@ -20,8 +20,8 @@ const API_MODE = 'render';
 // ⚠️ Thay bằng IP LAN của máy chạy json-server (lệnh ipconfig trên Windows).
 const LAN_URL = 'http://192.168.1.115:3000';
 
-// URL demo trên Render (có thể thay bằng URL Render của bạn).
-const RENDER_URL = 'https://misere-nim-api.onrender.com';
+// URL backend Render thật (service 'game-thap-1' trên dashboard; domain cũ misere-nim-api đã trả 404).
+const RENDER_URL = 'https://game-thap-1.onrender.com';
 
 // baseUrl được chọn theo API_MODE.
 export const baseUrl = API_MODE === 'render' ? RENDER_URL : LAN_URL;
